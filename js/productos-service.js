@@ -253,7 +253,6 @@ const ProductosService = (function() {
         try {
             const rawApiBase = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL) ? String(CONFIG.DUNES_CATALOG_API_BASE_URL) : '';
             const apiBase = rawApiBase.endsWith('/') ? rawApiBase.slice(0, -1) : rawApiBase;
-                : '';
             if (apiBase) {
                 try {
                 const apiResponse = await fetch(`${apiBase}/products`, {
