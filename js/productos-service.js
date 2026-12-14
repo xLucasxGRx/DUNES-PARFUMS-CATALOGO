@@ -255,6 +255,7 @@ const ProductosService = (function() {
                 ? String(CONFIG.DUNES_CATALOG_API_BASE_URL).replace(new RegExp('/
                 : '';
             if (apiBase) {
+                try {
                 const apiResponse = await fetch(`${apiBase}/products`, {
                     cache: "no-store",
                     headers: { "Accept": "application/json" }
@@ -287,6 +288,9 @@ const ProductosService = (function() {
                     })),
                     origen: "dunes-control-api"
                 };
+                } catch (apiError) {
+                    console.warn('[ProductosService] API DUNES CONTROL no disponible; se intentará Google Sheets:', apiError.message);
+                }
             }
 
             // Evitar caché HTTP del navegador usando timestamp en la URL del primer fetch
