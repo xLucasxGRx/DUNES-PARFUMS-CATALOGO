@@ -223,6 +223,36 @@ const CuponesService = (function () {
         }
 
         promesaCarga = (async () => {
+            const apiBase = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL)
+                ? String(CONFIG.DUNES_CATALOG_API_BASE_URL).replace(/\\/$/, '')
+                : '';
+            if (apiBase) {
+                try {
+                    const apiResp = await fetch(`${apiBase}/coupons`, { cache: 'no-store', headers: { Accept: 'application/json' } });
+                    if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
+                    const payload = await apiResp.json();
+                    if (!payload || !Array.isArray(payload.data)) throw new Error('Contrato de cupones inválido');
+                    cuponesCache = payload.data.map(row => ({
+                        codigo: limpiarValor(row.codigo).toUpperCase(),
+                        tipo: limpiarValor(row.tipo).toLowerCase(),
+                        valor: normalizarNumero(row.valor, 0),
+                        montoMinimo: normalizarNumero(row.monto_minimo, 0),
+                        descuentoMaximo: normalizarNumero(row.descuento_maximo, null),
+                        fechaInicio: normalizarFecha(row.fecha_inicio),
+                        fechaVencimiento: normalizarFecha(row.fecha_vencimiento),
+                        activo: normalizarBooleano(row.activo),
+                        alcance: limpiarValor(row.alcance).toLowerCase(),
+                        categoriasPermitidas: normalizarListaPipe(row.categorias_permitidas),
+                        productosPermitidos: normalizarListaPipe(row.productos_permitidos),
+                        descripcion: limpiarValor(row.descripcion),
+                        orden: Math.round(normalizarNumero(row.orden, 999))
+                    }));
+                    return cuponesCache;
+                } catch (apiError) {
+                    console.warn('[CuponesService] API DUNES CONTROL no disponible; se intentará la fuente CSV anterior:', apiError.message);
+                }
+            }
+
             const urlConfig = (typeof CONFIG_CUPONES !== 'undefined' && CONFIG_CUPONES.sheetsCsvUrl)
                 ? CONFIG_CUPONES.sheetsCsvUrl
                 : ((typeof CONFIG !== 'undefined' && CONFIG.GOOGLE_SHEETS_CUPONES_CSV_URL)
