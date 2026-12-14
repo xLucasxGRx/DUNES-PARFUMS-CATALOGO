@@ -241,6 +241,37 @@ const PreventaService = (function () {
 
         promesaCarga = (async () => {
             try {
+                if (config.apiBaseUrl) {
+                    try {
+                        const apiResp = await fetch(`${config.apiBaseUrl}/preorders`, {
+                            cache: 'no-store',
+                            headers: { 'Accept': 'application/json' }
+                        });
+                        if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
+                        const payload = await apiResp.json();
+                        if (!payload || !Array.isArray(payload.data)) throw new Error('Contrato de preventa inválido');
+                        productosCache = payload.data.map((row, index) => transformarFilaAProducto({
+                            id: row.id,
+                            nombre: row.nombre,
+                            marca: row.marca,
+                            categoria: row.categoria,
+                            genero: row.genero,
+                            formato_presentacion: row.formato_presentacion,
+                            precio_regular: row.precio_regular,
+                            precio_preventa: row.precio_preventa,
+                            stock: row.stock,
+                            disponible: row.disponible,
+                            visible: row.visible,
+                            imagen: row.imagen,
+                            ocasion: row.ocasion
+                        }, index));
+                        origenDatos = 'dunes-control-api';
+                        return productosCache;
+                    } catch (apiError) {
+                        console.warn('[PreventaService] API DUNES CONTROL no disponible; se intentará la fuente CSV anterior:', apiError.message);
+                    }
+                }
+
                 if (!config.sheetsCsvUrl) {
                     if (config.permitirFallback && config.respaldoJsonUrl) {
                         const fallbackData = await cargarRespaldoLocal(config.respaldoJsonUrl);
@@ -394,6 +425,29 @@ const PreventaService = (function () {
             const configUrl = config.configSheetsCsvUrl || CONFIG_DEFAULT.configSheetsCsvUrl;
 
             try {
+                if (config.apiBaseUrl) {
+                    try {
+                        const apiResp = await fetch(`${config.apiBaseUrl}/preorder-config`, {
+                            cache: 'no-store',
+                            headers: { 'Accept': 'application/json' }
+                        });
+                        if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
+                        const payload = await apiResp.json();
+                        const row = payload?.data;
+                        if (!row || typeof row !== 'object') throw new Error('Contrato de configuración de preventa inválido');
+                        const rawFecha = String(row.fecha_llegada ?? '');
+                        configPreventaCache = {
+                            fecha_llegada: rawFecha,
+                            fecha_llegada_formateada: formatearFechaLlegada(rawFecha),
+                            mensaje: String(row.mensaje || 'Reserva tu fragancia y asegura tu precio especial de preventa.'),
+                            activo: row.activo === true
+                        };
+                        return configPreventaCache;
+                    } catch (apiError) {
+                        console.warn('[PreventaService] API DUNES CONTROL no disponible; se intentará CONFIG_PREVENTA CSV:', apiError.message);
+                    }
+                }
+
                 const sep = configUrl.includes('?') ? '&' : '?';
                 const urlConTimestamp = `${configUrl}${sep}_t=${Date.now()}`;
                 const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
