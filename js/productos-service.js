@@ -246,8 +246,8 @@ const ProductosService = (function() {
     }
 
     async function _ejecutarCargaProductosInterna() {
-        if (typeof CONFIG === 'undefined' || !CONFIG.GOOGLE_SHEETS_CSV_URL) {
-            return await cargarDesdeRespaldo(new Error("CONFIG.GOOGLE_SHEETS_CSV_URL no está configurado"));
+        if (typeof CONFIG === 'undefined') {
+            return await cargarDesdeRespaldo(new Error("CONFIG no está configurado"));
         }
 
         try {
@@ -290,6 +290,10 @@ const ProductosService = (function() {
                 } catch (apiError) {
                     console.warn('[ProductosService] API DUNES CONTROL no disponible; se intentará Google Sheets:', apiError.message);
                 }
+            }
+
+            if (!CONFIG.GOOGLE_SHEETS_CSV_URL) {
+                return await cargarDesdeRespaldo(new Error("DUNES CONTROL API no disponible y Google Sheets no está configurado"));
             }
 
             // Evitar caché HTTP del navegador usando timestamp en la URL del primer fetch
