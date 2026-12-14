@@ -40,6 +40,30 @@ Los servicios mantienen compatibilidad de lectura con las hojas CSV anteriores c
 
 La API de DUNES CONTROL no debe inventar mililitros disponibles. El esquema actual registra aperturas y ventas, pero no tiene un saldo de ml completo por botella abierta. La integración pública de decants y sus presentaciones queda pendiente hasta implementar el submayor de mililitros, con reservas, ventas, devoluciones, mermas y cancelaciones atómicas. No activar una disponibilidad positiva de decants hasta completar ese trabajo.
 
+## Identificadores y compatibilidad heredada
+
+El catálogo histórico utiliza identificadores con prefijo `p` (`p1`, `p2`, `p3`, ...), mientras que Google Sheets y DUNES CONTROL pueden exponer IDs numéricos (`1`, `2`, `3`, ...) o identificadores propios. Para preservar carrito (`dunes_cart`), favoritos (`dunes_favoritos`), enlaces individuales (`producto.html?id=p1`), rotación de ofertas (`dunes_ultima_oferta_inicio`) y cupones por producto sin migraciones destructivas en `localStorage`:
+
+1. Prioridad 1: coincidencia exacta por `producto.id`.
+2. Prioridad 2: coincidencia por campo legado/alias explícito si la API lo expone (`legacy_id`, `legacyId`, `catalogo_id`, `codigo_catalogo`, `id_legacy`, `aliases`).
+3. Prioridad 3: equivalencia numérica estricta `p<N>` <-> `<N>` (sin colisionar con prefijos distintos como `d1` o `prev-1`).
+
+> **Importante para DUNES CONTROL**: Si los IDs autoincrementales de base de datos en DUNES CONTROL no coinciden con la numeración histórica `p1`, `p2`, `p3`, el backend debe exponer `legacy_id` con el identificador anterior del catálogo para garantizar correspondencia exacta 1 a 1.
+
+## Publicación por defecto
+
+Los productos nuevos sincronizados desde DUNES CONTROL deben permanecer ocultos (`visible: false`) hasta recibir autorización explícita en el panel administrativo. El servicio del catálogo (`js/productos-service.js`) descarta estrictamente cualquier registro cuyo campo `visible` no sea `true`.
+
+## Condiciones para retirar definitivamente Google Sheets
+
+Google Sheets se mantiene temporalmente como respaldo automático únicamente cuando la API de DUNES CONTROL no está configurada o falla por error de red/HTTP/timeout. **No retirar Google Sheets hasta cumplir todas estas condiciones:**
+
+1. API pública de DUNES CONTROL desplegada y estable en producción con `DUNES_CATALOG_ALLOWED_ORIGINS` configurado.
+2. Conciliación al 100% de productos publicados, precios normales/oferta, imágenes y `legacy_id` entre Google Sheets y DUNES CONTROL.
+3. Submayor de mililitros para decants implementado y verificado en DUNES CONTROL (si el catálogo público ofrece decants).
+4. Validación completa en producción de productos, preventas (`/preorders` y `/preorder-config`), cupones (`/coupons`) y anuncios (`/announcements`).
+5. Ventana de monitoreo sin incidentes ni caídas al respaldo CSV en logs del navegador.
+
 ## Seguridad
 
 La API es de solo lectura y no recibe órdenes, pagos ni datos personales de clientes. La confirmación de compra sigue realizándose por el flujo de WhatsApp de la tienda.

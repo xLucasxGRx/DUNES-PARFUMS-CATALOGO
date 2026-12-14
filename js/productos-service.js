@@ -237,12 +237,143 @@ const ProductosService = (function() {
 
     let _cacheRespuestaProductos = null;
     let _promesaCargaProductosEnProgreso = null;
-    let _lastLoadedUrl = null;
+    let _lastLoadedCacheKey = null;
 
     function limpiarCacheMemoria() {
         _cacheRespuestaProductos = null;
         _promesaCargaProductosEnProgreso = null;
-        _lastLoadedUrl = null;
+        _lastLoadedCacheKey = null;
+    }
+
+    function obtenerApiBaseUrl() {
+        const rawFromConfig = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL)
+            ? String(CONFIG.DUNES_CATALOG_API_BASE_URL)
+            : '';
+        const rawFromWindow = (!rawFromConfig && typeof window !== 'undefined' && window.DUNES_CATALOG_API_BASE_URL)
+            ? String(window.DUNES_CATALOG_API_BASE_URL)
+            : '';
+        return (rawFromConfig || rawFromWindow).trim().replace(/\/+$/, '');
+    }
+
+    function normalizarCategoriaApi(rawCategoria, rawTipo) {
+        const catStr = limpiarValorImportado(rawCategoria)
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "");
+
+        if (catStr.includes('arabe')) return 'arabe';
+        if (catStr.includes('disenador') || catStr.includes('dise')) return 'disenador';
+        if (catStr.includes('nicho')) return 'nicho';
+        if (catStr.includes('decant')) return 'decants';
+
+        if (rawTipo) {
+            const tipoStr = limpiarValorImportado(rawTipo)
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "");
+            if (tipoStr.includes('arabe')) return 'arabe';
+            if (tipoStr.includes('disenador') || tipoStr.includes('dise')) return 'disenador';
+            if (tipoStr.includes('nicho')) return 'nicho';
+        }
+
+        return 'arabe';
+    }
+
+    function normalizarProductoApi(p) {
+        if (!p || typeof p !== 'object') return null;
+
+        const idStr = p.id !== undefined && p.id !== null ? String(p.id).trim() : '';
+        const nombre = p.nombre ? limpiarValorImportado(p.nombre) : '';
+        const marca = p.marca ? limpiarValorImportado(p.marca) : '';
+        const imagen = resolverImagen(p.imagen, '');
+        const visible = parseBoolean(p.visible);
+
+        // Regla estricta de publicación: productos ocultos o no publicados nunca se muestran
+        if (!idStr || !nombre || !marca || !imagen || visible !== true) {
+            return null;
+        }
+
+        const formatoRaw = limpiarValorImportado(p.formato)
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "");
+        const categoriaDetectada = normalizarCategoriaApi(p.categoria, p.tipo);
+        const esDecant = formatoRaw.includes('decant') || categoriaDetectada === 'decants';
+        const categoriaNormalizada = categoriaDetectada === 'decants' ? 'arabe' : categoriaDetectada;
+
+        const precio = normalizarNumero(p.precio, null);
+        if (precio === null || precio <= 0) {
+            return null;
+        }
+
+        const precioOfertaRaw = normalizarNumero(p.precio_oferta ?? p.precioOferta, null);
+        const precioOfertaVal = (precioOfertaRaw !== null && precioOfertaRaw > 0) ? precioOfertaRaw : null;
+        const ofertaFlag = parseBoolean(p.oferta);
+        const ofertaValida = esDecant
+            ? ofertaFlag
+            : (ofertaFlag && precioOfertaVal !== null && precioOfertaVal < precio);
+
+        const baseProd = {
+            ...p,
+            id: idStr,
+            nombre: nombre,
+            marca: marca,
+            tipo: getTipoFromCategoria(categoriaNormalizada),
+            categoria: categoriaNormalizada,
+            formato: esDecant ? 'decant' : 'sellado',
+            genero: normalizarGenero(p.genero),
+            visible: true,
+            imagen: imagen,
+            imagen_notas: normalizarImagenNotas(p.imagen_notas ?? p.imagenNotas),
+            descripcion: p.descripcion ? limpiarValorImportado(p.descripcion) : '',
+            destacado: parseBoolean(p.destacado),
+            oferta: ofertaValida,
+            precio: precio,
+            precio_oferta: precioOfertaVal,
+            precioOferta: precioOfertaVal,
+            ocasion: p.ocasion ? limpiarValorImportado(p.ocasion) : '',
+            orden: normalizarNumero(p.orden, null)
+        };
+
+        if (esDecant) {
+            // Fase 5: Nunca calcular ni asumir mililitros disponibles por suposición.
+            // Solo usar saldo explícito enviado por la API; si falta o es < 3ml, marcar no disponible.
+            const mlRaw = p.mililitrosDisponibles ?? p.mililitros_disponibles;
+            const mlVal = normalizarNumero(mlRaw, null);
+            const mlDisponibles = (mlVal !== null && mlVal >= 0) ? mlVal : 0;
+
+            let presentaciones = [];
+            if (Array.isArray(p.presentaciones)) {
+                presentaciones = p.presentaciones
+                    .filter(pr => pr && normalizarNumero(pr.ml, 0) > 0 && normalizarNumero(pr.precio, 0) > 0)
+                    .map(pr => ({
+                        ml: normalizarNumero(pr.ml, 0),
+                        nombre: pr.nombre ? limpiarValorImportado(pr.nombre) : `Decant ${normalizarNumero(pr.ml, 0)} ml`,
+                        precio: normalizarNumero(pr.precio, 0),
+                        disponible: parseBoolean(pr.disponible ?? true) && mlDisponibles >= normalizarNumero(pr.ml, 0)
+                    }));
+            } else {
+                const p3 = normalizarNumero(p.precio_3ml ?? p.precio3ml, null);
+                const p5 = normalizarNumero(p.precio_5ml ?? p.precio5ml, null);
+                const p10 = normalizarNumero(p.precio_10ml ?? p.precio10ml, null);
+                if (p3 !== null && p3 > 0) presentaciones.push({ ml: 3, nombre: "Decant 3 ml", precio: p3, disponible: mlDisponibles >= 3 });
+                if (p5 !== null && p5 > 0) presentaciones.push({ ml: 5, nombre: "Decant 5 ml", precio: p5, disponible: mlDisponibles >= 5 });
+                if (p10 !== null && p10 > 0) presentaciones.push({ ml: 10, nombre: "Decant 10 ml", precio: p10, disponible: mlDisponibles >= 10 });
+            }
+
+            baseProd.mililitrosDisponibles = mlDisponibles;
+            baseProd.mililitros_disponibles = mlDisponibles;
+            baseProd.presentaciones = presentaciones;
+            baseProd.presentacion = p.presentacion ? limpiarValorImportado(p.presentacion) : "Decants";
+            baseProd.disponible = parseBoolean(p.disponible) && mlDisponibles >= 3 && presentaciones.length > 0;
+        } else {
+            const stock = Math.max(0, Math.floor(normalizarNumero(p.stock, 0)));
+            baseProd.stock = stock;
+            baseProd.presentacion = p.presentacion ? limpiarValorImportado(p.presentacion) : '';
+            baseProd.disponible = parseBoolean(p.disponible) && stock > 0;
+        }
+
+        return baseProd;
     }
 
     async function _ejecutarCargaProductosInterna() {
@@ -251,43 +382,47 @@ const ProductosService = (function() {
         }
 
         try {
-            const rawApiBase = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL) ? String(CONFIG.DUNES_CATALOG_API_BASE_URL) : '';
-            const apiBase = rawApiBase.endsWith('/') ? rawApiBase.slice(0, -1) : rawApiBase;
+            const apiBase = obtenerApiBaseUrl();
             if (apiBase) {
+                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const timeoutId = controller ? setTimeout(() => controller.abort(), 8000) : null;
                 try {
-                const apiResponse = await fetch(`${apiBase}/products`, {
-                    cache: "no-store",
-                    headers: { "Accept": "application/json" }
-                });
-                if (!apiResponse.ok) {
-                    throw new Error(`DUNES CONTROL API respondió HTTP ${apiResponse.status}`);
-                }
-                const apiPayload = await apiResponse.json();
-                if (!apiPayload || !Array.isArray(apiPayload.data)) {
-                    throw new Error("La API de DUNES CONTROL devolvió un contrato inválido.");
-                }
-                const apiProducts = apiPayload.data.filter(p =>
-                    p && p.id && p.nombre && p.marca && p.imagen && p.visible === true
-                    && Number.isFinite(Number(p.precio)) && Number(p.precio) > 0
-                );
-                return {
-                    productos: apiProducts.map(p => ({
-                        ...p,
-                        precio: Number(p.precio),
-                        stock: Math.max(0, Number(p.stock) || 0),
-                        precio_oferta: p.precio_oferta === null ? null : normalizarNumero(p.precio_oferta, null),
-                        precioOferta: p.precio_oferta === null ? null : normalizarNumero(p.precio_oferta, null),
-                        disponible: parseBoolean(p.disponible),
-                        visible: parseBoolean(p.visible),
-                        destacado: parseBoolean(p.destacado),
-                        oferta: parseBoolean(p.oferta),
-                        genero: normalizarGenero(p.genero),
-                        imagen_notas: normalizarImagenNotas(p.imagen_notas),
-                        ocasion: p.ocasion ? limpiarValorImportado(p.ocasion) : ''
-                    })),
-                    origen: "dunes-control-api"
-                };
+                    const apiResponse = await fetch(`${apiBase}/products`, {
+                        cache: "no-store",
+                        headers: { "Accept": "application/json" },
+                        signal: controller ? controller.signal : undefined
+                    });
+                    if (timeoutId) clearTimeout(timeoutId);
+                    if (!apiResponse.ok) {
+                        throw new Error(`DUNES CONTROL API respondió HTTP ${apiResponse.status}`);
+                    }
+                    const apiPayload = await apiResponse.json();
+                    if (!apiPayload || !Array.isArray(apiPayload.data)) {
+                        throw new Error("La API de DUNES CONTROL devolvió un contrato inválido.");
+                    }
+
+                    const idsVistosApi = new Set();
+                    const apiProducts = [];
+                    for (const rawProd of apiPayload.data) {
+                        const normalizado = normalizarProductoApi(rawProd);
+                        if (!normalizado) continue;
+                        if (idsVistosApi.has(normalizado.id)) continue;
+                        idsVistosApi.add(normalizado.id);
+                        apiProducts.push(normalizado);
+                    }
+
+                    apiProducts.sort((a, b) => {
+                        const ordenA = a.orden !== null && a.orden !== undefined ? a.orden : 9999;
+                        const ordenB = b.orden !== null && b.orden !== undefined ? b.orden : 9999;
+                        return ordenA - ordenB;
+                    });
+
+                    return {
+                        productos: apiProducts,
+                        origen: "dunes-control-api"
+                    };
                 } catch (apiError) {
+                    if (timeoutId) clearTimeout(timeoutId);
                     console.warn('[ProductosService] API DUNES CONTROL no disponible; se intentará Google Sheets:', apiError.message);
                 }
             }
@@ -490,8 +625,10 @@ const ProductosService = (function() {
     }
 
     async function cargarProductos() {
-        const currentUrl = typeof CONFIG !== 'undefined' ? CONFIG.GOOGLE_SHEETS_CSV_URL : null;
-        if (_lastLoadedUrl !== currentUrl) {
+        const apiBase = obtenerApiBaseUrl();
+        const sheetsUrl = typeof CONFIG !== 'undefined' ? (CONFIG.GOOGLE_SHEETS_CSV_URL || '') : '';
+        const currentCacheKey = `${apiBase}|${sheetsUrl}`;
+        if (_lastLoadedCacheKey !== currentCacheKey) {
             _cacheRespuestaProductos = null;
             _promesaCargaProductosEnProgreso = null;
         }
@@ -507,7 +644,7 @@ const ProductosService = (function() {
             try {
                 const resultado = await _ejecutarCargaProductosInterna();
                 _cacheRespuestaProductos = resultado;
-                _lastLoadedUrl = currentUrl;
+                _lastLoadedCacheKey = currentCacheKey;
                 return resultado;
             } finally {
                 _promesaCargaProductosEnProgreso = null;

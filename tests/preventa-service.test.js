@@ -322,7 +322,10 @@ test('12. PreventaService - Carga exitosa desde Google Sheets CSV real (hoja PRE
 
     const visibles = globalThis.PreventaService.obtenerProductosVisibles();
     assert.equal(visibles.length >= 1, true);
-    assert.equal(visibles[0].nombre, prod.nombre);
+    assert.equal(visibles.every(v => v.visible === true), true, 'Todos los productos visibles deben tener visible=true');
+    if (prod.visible) {
+        assert.equal(visibles[0].nombre, prod.nombre);
+    }
     assert.equal(globalThis.PreventaService.obtenerOrigen(), 'google-sheets');
 });
 

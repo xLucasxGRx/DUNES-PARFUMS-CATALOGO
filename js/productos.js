@@ -66,13 +66,110 @@ async function obtenerProductosDestacados() {
 }
 
 /**
- * Busca un producto por su identificador único
- * @param {string} id - ID del producto
+ * Extrae el componente numérico únicamente para identificadores legados del tipo "p12" o "12".
+ * Evita colisiones con prefijos distintos como "d1" (decants) o "prev-1" (preventa).
+ * @param {string|number} id
+ * @returns {string|null}
+ */
+function extraerNumeroIdLegacy(id) {
+    const limpio = String(id ?? '').trim().toLowerCase();
+    const match = limpio.match(/^p?(\d+)$/);
+    return match ? match[1] : null;
+}
+
+/**
+ * Obtiene los identificadores alias explícitos expuestos por el producto (si existen).
+ * @param {Object} producto
+ * @returns {Array<string>}
+ */
+function obtenerAliasesProducto(producto) {
+    if (!producto || typeof producto !== 'object') return [];
+    const candidatos = [
+        producto.legacy_id,
+        producto.legacyId,
+        producto.catalogo_id,
+        producto.codigo_catalogo,
+        producto.id_legacy
+    ];
+    if (Array.isArray(producto.aliases)) {
+        candidatos.push(...producto.aliases);
+    }
+    return candidatos
+        .filter(v => v !== undefined && v !== null && String(v).trim() !== '')
+        .map(v => String(v).trim().toLowerCase());
+}
+
+/**
+ * Determina si un producto coincide con un ID solicitado preservando compatibilidad
+ * con identificadores legados (p1 <-> 1) y aliases explícitos sin migración destructiva.
+ * @param {Object} producto
+ * @param {string|number} idBuscado
+ * @returns {boolean}
+ */
+function coincideIdProducto(producto, idBuscado) {
+    if (!producto || idBuscado === undefined || idBuscado === null) return false;
+    const target = String(idBuscado).trim().toLowerCase();
+    if (!target) return false;
+
+    const prodId = String(producto.id ?? '').trim().toLowerCase();
+    if (prodId && prodId === target) return true;
+
+    const aliases = obtenerAliasesProducto(producto);
+    if (aliases.includes(target)) return true;
+
+    const numTarget = extraerNumeroIdLegacy(target);
+    const numProd = extraerNumeroIdLegacy(prodId);
+    if (numTarget !== null && numProd !== null && numTarget === numProd) {
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Busca un producto dentro de una lista por ID con prioridad estricta:
+ * 1) Coincidencia exacta de id
+ * 2) Coincidencia por campo legado/alias explícito (ej. legacy_id)
+ * 3) Coincidencia compatible numérica p<N> <-> <N>
+ * @param {Array} productos
+ * @param {string|number} id
+ * @returns {Object|null}
+ */
+function buscarProductoPorId(productos, id) {
+    if (!Array.isArray(productos) || id === undefined || id === null) return null;
+    const target = String(id).trim().toLowerCase();
+    if (!target) return null;
+
+    // Prioridad 1: coincidencia exacta de id
+    const exacto = productos.find(p => p && String(p.id ?? '').trim().toLowerCase() === target);
+    if (exacto) return exacto;
+
+    // Prioridad 2: alias o legacy_id explícito
+    const porAlias = productos.find(p => p && obtenerAliasesProducto(p).includes(target));
+    if (porAlias) return porAlias;
+
+    // Prioridad 3: compatibilidad segura p<N> <-> <N>
+    const numTarget = extraerNumeroIdLegacy(target);
+    if (numTarget !== null) {
+        const porNumeroLegacy = productos.find(p => {
+            if (!p) return false;
+            const numProd = extraerNumeroIdLegacy(p.id);
+            return numProd !== null && numProd === numTarget;
+        });
+        if (porNumeroLegacy) return porNumeroLegacy;
+    }
+
+    return null;
+}
+
+/**
+ * Busca un producto por su identificador único (compatible con IDs legados)
+ * @param {string|number} id - ID del producto
  * @returns {Promise<Object|null>}
  */
 async function obtenerProductoPorId(id) {
     const todos = await obtenerProductos();
-    return todos.find(p => String(p.id) === String(id)) || null;
+    return buscarProductoPorId(todos, id);
 }
 
 /**
@@ -117,7 +214,7 @@ async function obtenerProductoOferta() {
         }
     } catch (e) {}
 
-    let disponibles = candidatos.filter(p => String(p.id).trim() !== ultimoId);
+    let disponibles = candidatos.filter(p => !coincideIdProducto(p, ultimoId));
     if (disponibles.length === 0) {
         disponibles = candidatos;
     }
@@ -135,10 +232,20 @@ async function obtenerProductoOferta() {
 }
 
 // Hacer las funciones disponibles globalmente
-window.productosModulo = {
+const moduloExportado = {
     obtenerProductos,
     obtenerProductosPorCategoria,
     obtenerProductosDestacados,
     obtenerProductoPorId,
-    obtenerProductoOferta
+    obtenerProductoOferta,
+    buscarProductoPorId,
+    coincideIdProducto,
+    extraerNumeroIdLegacy
 };
+
+if (typeof window !== 'undefined') {
+    window.productosModulo = moduloExportado;
+}
+if (typeof global !== 'undefined') {
+    global.productosModulo = moduloExportado;
+}

@@ -18,6 +18,23 @@
     }
 
     /**
+     * Compara dos IDs preservando compatibilidad segura entre IDs legados (p1 <-> 1)
+     * sin colisionar prefijos distintos (ej. d1 o prev-1).
+     * @param {string|number} idA
+     * @param {string|number} idB
+     * @returns {boolean}
+     */
+    function idsEquivalentes(idA, idB) {
+        const a = normalizarId(idA).toLowerCase();
+        const b = normalizarId(idB).toLowerCase();
+        if (!a || !b) return false;
+        if (a === b) return true;
+        const matchA = a.match(/^p?(\d+)$/);
+        const matchB = b.match(/^p?(\d+)$/);
+        return Boolean(matchA && matchB && matchA[1] === matchB[1]);
+    }
+
+    /**
      * Notifica a la ventana sobre cambios en favoritos
      * @param {Array<string>} favoritos
      */
@@ -118,7 +135,7 @@
             const targetId = normalizarId(id);
             if (!targetId) return false;
             const favs = this.obtenerFavoritos();
-            return favs.some(f => f === targetId || f.replace(/^p/, '') === targetId.replace(/^p/, ''));
+            return favs.some(f => idsEquivalentes(f, targetId));
         },
 
         /**
@@ -177,7 +194,7 @@
             if (!targetId) return false;
 
             const favs = this.obtenerFavoritos();
-            const filtered = favs.filter(f => f !== targetId && f.replace(/^p/, '') !== targetId.replace(/^p/, ''));
+            const filtered = favs.filter(f => !idsEquivalentes(f, targetId));
             if (filtered.length !== favs.length) {
                 this._guardar(filtered);
 
@@ -239,7 +256,7 @@
             const validosStr = idsValidos.map(normalizarId);
             const favs = this.obtenerFavoritos();
             const filtrados = favs.filter(id => {
-                return validosStr.some(v => v === id || v.replace(/^p/, '') === id.replace(/^p/, ''));
+                return validosStr.some(v => idsEquivalentes(v, id));
             });
 
             if (filtrados.length !== favs.length) {

@@ -758,7 +758,9 @@ async function cargarDetalleProducto() {
             return;
         }
 
-        const prod = productos.find(item => item && String(item.id).trim() === idSolicitado);
+        const prod = (window.productosModulo && typeof window.productosModulo.buscarProductoPorId === 'function')
+            ? window.productosModulo.buscarProductoPorId(productos, idSolicitado)
+            : productos.find(item => item && String(item.id).trim() === idSolicitado);
 
         if (!prod) {
             configurarSeoProductoNoEncontrado();

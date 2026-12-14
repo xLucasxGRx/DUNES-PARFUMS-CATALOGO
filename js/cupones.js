@@ -72,8 +72,20 @@ const CuponesModulo = (function () {
                 }
             } else if (alcance === 'productos') {
                 const idProdItem = String(item.idProducto || item.id || '').trim().toLowerCase();
+                const legacyItem = String(item.legacyId || item.legacy_id || '').trim().toLowerCase();
+                const numItemMatch = idProdItem.match(/^p?(\d+)$/);
+                const numItem = numItemMatch ? numItemMatch[1] : null;
                 const permitidos = (cupon.productosPermitidos || []).map(p => String(p).trim().toLowerCase());
-                if (permitidos.includes(idProdItem)) {
+                const coincidePermitido = permitidos.some(perm => {
+                    if (perm === idProdItem) return true;
+                    if (legacyItem && perm === legacyItem) return true;
+                    if (numItem !== null) {
+                        const permMatch = perm.match(/^p?(\d+)$/);
+                        if (permMatch && permMatch[1] === numItem) return true;
+                    }
+                    return false;
+                });
+                if (coincidePermitido) {
                     subtotalElegible += subtotalItem;
                 }
             }

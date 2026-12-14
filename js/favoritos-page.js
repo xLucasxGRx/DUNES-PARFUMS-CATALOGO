@@ -17,9 +17,11 @@
     function idsCoinciden(id1, id2) {
         const s1 = String(id1 ?? '').trim().toLowerCase();
         const s2 = String(id2 ?? '').trim().toLowerCase();
+        if (!s1 || !s2) return false;
         if (s1 === s2) return true;
-        if (s1.replace(/^p/, '') === s2.replace(/^p/, '')) return true;
-        return false;
+        const m1 = s1.match(/^p?(\d+)$/);
+        const m2 = s2.match(/^p?(\d+)$/);
+        return Boolean(m1 && m2 && m1[1] === m2[1]);
     }
 
     async function inicializarPaginaFavoritos() {
@@ -138,7 +140,9 @@
         const favoritosProds = [];
         for (let i = 0; i < idsClean.length; i++) {
             const favId = idsClean[i];
-            let prodEncontrado = (todosLosProductos || []).find(p => p && p.id && idsCoinciden(p.id, favId));
+            let prodEncontrado = (window.productosModulo && typeof window.productosModulo.buscarProductoPorId === 'function')
+                ? window.productosModulo.buscarProductoPorId(todosLosProductos, favId)
+                : (todosLosProductos || []).find(p => p && p.id && idsCoinciden(p.id, favId));
             if (!prodEncontrado) {
                 prodEncontrado = {
                     id: favId,

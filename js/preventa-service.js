@@ -17,17 +17,31 @@ const PreventaService = (function () {
         respaldoJsonUrl: null, // Desactivado para producción: Google Sheets es la única fuente oficial
         permitirFallback: false,
         timeoutMs: 8000,
-        apiBaseUrl: (() => { const base = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL) ? String(CONFIG.DUNES_CATALOG_API_BASE_URL) : ''; return base.endsWith('/') ? base.slice(0, -1) : base; })()
+        apiBaseUrl: ''
     };
 
+    function normalizarApiBaseUrl(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== 'string') return '';
+        return rawUrl.trim().replace(/\/+$/, '');
+    }
+
     /**
-     * Obtiene la configuración activa, priorizando window.CONFIG_PREVENTA si existe.
+     * Obtiene la configuración activa, priorizando window.CONFIG_PREVENTA si existe
+     * y resolviendo dinámicamente la URL base de DUNES CONTROL API.
      */
     function obtenerConfig() {
-        const globalConfig = (typeof window !== 'undefined' && window.CONFIG_PREVENTA) ? window.CONFIG_PREVENTA : {};
+        const globalConfig = (typeof window !== 'undefined' && window.CONFIG_PREVENTA)
+            ? window.CONFIG_PREVENTA
+            : ((typeof globalThis !== 'undefined' && globalThis.CONFIG_PREVENTA) ? globalThis.CONFIG_PREVENTA : {});
+
+        const rawApiBase = globalConfig.apiBaseUrl
+            || ((typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL) ? CONFIG.DUNES_CATALOG_API_BASE_URL : '')
+            || ((typeof window !== 'undefined' && window.DUNES_CATALOG_API_BASE_URL) ? window.DUNES_CATALOG_API_BASE_URL : '');
+
         return {
             ...CONFIG_DEFAULT,
-            ...globalConfig
+            ...globalConfig,
+            apiBaseUrl: normalizarApiBaseUrl(String(rawApiBase || ''))
         };
     }
 
@@ -243,32 +257,39 @@ const PreventaService = (function () {
         promesaCarga = (async () => {
             try {
                 if (config.apiBaseUrl) {
+                    const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                    const apiTimeoutId = apiController ? setTimeout(() => apiController.abort(), config.timeoutMs || 8000) : null;
                     try {
                         const apiResp = await fetch(`${config.apiBaseUrl}/preorders`, {
                             cache: 'no-store',
-                            headers: { 'Accept': 'application/json' }
+                            headers: { 'Accept': 'application/json' },
+                            signal: apiController ? apiController.signal : undefined
                         });
+                        if (apiTimeoutId) clearTimeout(apiTimeoutId);
                         if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
                         const payload = await apiResp.json();
                         if (!payload || !Array.isArray(payload.data)) throw new Error('Contrato de preventa inválido');
-                        productosCache = payload.data.map((row, index) => transformarFilaAProducto({
-                            id: row.id,
-                            nombre: row.nombre,
-                            marca: row.marca,
-                            categoria: row.categoria,
-                            genero: row.genero,
-                            formato_presentacion: row.formato_presentacion,
-                            precio_regular: row.precio_regular,
-                            precio_preventa: row.precio_preventa,
-                            stock: row.stock,
-                            disponible: row.disponible,
-                            visible: row.visible,
-                            imagen: row.imagen,
-                            ocasion: row.ocasion
-                        }, index));
+                        productosCache = payload.data
+                            .filter(row => row && typeof row === 'object' && limpiarValor(row.nombre))
+                            .map((row, index) => transformarFilaAProducto({
+                                id: row.id,
+                                nombre: row.nombre,
+                                marca: row.marca,
+                                categoria: row.categoria,
+                                genero: row.genero,
+                                formato_presentacion: row.formato_presentacion,
+                                precio_regular: row.precio_regular,
+                                precio_preventa: row.precio_preventa,
+                                stock: row.stock,
+                                disponible: row.disponible,
+                                visible: row.visible,
+                                imagen: row.imagen,
+                                ocasion: row.ocasion
+                            }, index));
                         origenDatos = 'dunes-control-api';
                         return productosCache;
                     } catch (apiError) {
+                        if (apiTimeoutId) clearTimeout(apiTimeoutId);
                         console.warn('[PreventaService] API DUNES CONTROL no disponible; se intentará la fuente CSV anterior:', apiError.message);
                     }
                 }
@@ -427,11 +448,15 @@ const PreventaService = (function () {
 
             try {
                 if (config.apiBaseUrl) {
+                    const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                    const apiTimeoutId = apiController ? setTimeout(() => apiController.abort(), config.timeoutMs || 8000) : null;
                     try {
                         const apiResp = await fetch(`${config.apiBaseUrl}/preorder-config`, {
                             cache: 'no-store',
-                            headers: { 'Accept': 'application/json' }
+                            headers: { 'Accept': 'application/json' },
+                            signal: apiController ? apiController.signal : undefined
                         });
+                        if (apiTimeoutId) clearTimeout(apiTimeoutId);
                         if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
                         const payload = await apiResp.json();
                         const row = payload?.data;
@@ -441,10 +466,11 @@ const PreventaService = (function () {
                             fecha_llegada: rawFecha,
                             fecha_llegada_formateada: formatearFechaLlegada(rawFecha),
                             mensaje: String(row.mensaje || 'Reserva tu fragancia y asegura tu precio especial de preventa.'),
-                            activo: row.activo === true
+                            activo: normalizarBooleano(row.activo)
                         };
                         return configPreventaCache;
                     } catch (apiError) {
+                        if (apiTimeoutId) clearTimeout(apiTimeoutId);
                         console.warn('[PreventaService] API DUNES CONTROL no disponible; se intentará CONFIG_PREVENTA CSV:', apiError.message);
                     }
                 }
