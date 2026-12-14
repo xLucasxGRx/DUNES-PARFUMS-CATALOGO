@@ -145,6 +145,25 @@ const AnunciosService = (function() {
         }
 
         promesaCarga = (async () => {
+            const apiBase = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL)
+                ? String(CONFIG.DUNES_CATALOG_API_BASE_URL).replace(/\\/$/, '')
+                : '';
+            if (apiBase) {
+                try {
+                    const apiResp = await fetch(`${apiBase}/announcements`, { cache: 'no-store', headers: { Accept: 'application/json' } });
+                    if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
+                    const payload = await apiResp.json();
+                    if (!payload || !Array.isArray(payload.data)) throw new Error('Contrato de anuncios inválido');
+                    anunciosCache = payload.data
+                        .filter(row => row && row.activo === true && limpiarValorImportado(row.texto))
+                        .map(row => ({ activo: true, texto: limpiarValorImportado(row.texto), orden: normalizarNumero(row.orden, 999) }))
+                        .sort((a, b) => a.orden - b.orden);
+                    return anunciosCache;
+                } catch (apiError) {
+                    console.warn('[AnunciosService] API DUNES CONTROL no disponible; se intentará la fuente CSV anterior:', apiError.message);
+                }
+            }
+
             const url = (typeof CONFIG !== 'undefined' && CONFIG.GOOGLE_SHEETS_ANUNCIOS_CSV_URL)
                 ? CONFIG.GOOGLE_SHEETS_ANUNCIOS_CSV_URL
                 : (typeof CONFIG_ANUNCIOS !== 'undefined' && CONFIG_ANUNCIOS.sheetsCsvUrl)
