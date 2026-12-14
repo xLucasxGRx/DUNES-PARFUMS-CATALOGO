@@ -1,4 +1,6 @@
 const CONFIG = {
+  // Set this at deployment to the DUNES CONTROL API origin.
+  DUNES_CATALOG_API_BASE_URL: (typeof window !== 'undefined' && window.DUNES_CATALOG_API_BASE_URL) ? String(window.DUNES_CATALOG_API_BASE_URL).replace(/\\/$/, '') : '',
   GOOGLE_SHEETS_CSV_URL:
     "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=0&single=true&output=csv",
   GOOGLE_SHEETS_CUPONES_CSV_URL:
