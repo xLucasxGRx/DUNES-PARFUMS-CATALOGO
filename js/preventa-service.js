@@ -17,7 +17,7 @@ const PreventaService = (function () {
         respaldoJsonUrl: null, // Desactivado para producción: Google Sheets es la única fuente oficial
         permitirFallback: false,
         timeoutMs: 8000,
-        apiBaseUrl: (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL) ? String(CONFIG.DUNES_CATALOG_API_BASE_URL).replace(new RegExp('/
+        apiBaseUrl: (() => { const base = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL) ? String(CONFIG.DUNES_CATALOG_API_BASE_URL) : ''; return base.endsWith('/') ? base.slice(0, -1) : base; })()
     };
 
     /**
