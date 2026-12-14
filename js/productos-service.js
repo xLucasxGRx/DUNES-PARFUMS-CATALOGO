@@ -251,6 +251,44 @@ const ProductosService = (function() {
         }
 
         try {
+            const apiBase = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL)
+                ? String(CONFIG.DUNES_CATALOG_API_BASE_URL).replace(/\\/$/, '')
+                : '';
+            if (apiBase) {
+                const apiResponse = await fetch(`${apiBase}/products`, {
+                    cache: "no-store",
+                    headers: { "Accept": "application/json" }
+                });
+                if (!apiResponse.ok) {
+                    throw new Error(`DUNES CONTROL API respondió HTTP ${apiResponse.status}`);
+                }
+                const apiPayload = await apiResponse.json();
+                if (!apiPayload || !Array.isArray(apiPayload.data)) {
+                    throw new Error("La API de DUNES CONTROL devolvió un contrato inválido.");
+                }
+                const apiProducts = apiPayload.data.filter(p =>
+                    p && p.id && p.nombre && p.marca && p.imagen && p.visible === true
+                    && Number.isFinite(Number(p.precio)) && Number(p.precio) > 0
+                );
+                return {
+                    productos: apiProducts.map(p => ({
+                        ...p,
+                        precio: Number(p.precio),
+                        stock: Math.max(0, Number(p.stock) || 0),
+                        precio_oferta: p.precio_oferta === null ? null : normalizarNumero(p.precio_oferta, null),
+                        precioOferta: p.precio_oferta === null ? null : normalizarNumero(p.precio_oferta, null),
+                        disponible: parseBoolean(p.disponible),
+                        visible: parseBoolean(p.visible),
+                        destacado: parseBoolean(p.destacado),
+                        oferta: parseBoolean(p.oferta),
+                        genero: normalizarGenero(p.genero),
+                        imagen_notas: normalizarImagenNotas(p.imagen_notas),
+                        ocasion: p.ocasion ? limpiarValorImportado(p.ocasion) : ''
+                    })),
+                    origen: "dunes-control-api"
+                };
+            }
+
             // Evitar caché HTTP del navegador usando timestamp en la URL del primer fetch
             const urlConTimestamp = CONFIG.GOOGLE_SHEETS_CSV_URL + (CONFIG.GOOGLE_SHEETS_CSV_URL.includes('?') ? '&' : '?') + 'v=' + Date.now();
             const response = await fetch(urlConTimestamp, { cache: "no-store" });
