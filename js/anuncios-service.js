@@ -147,7 +147,6 @@ const AnunciosService = (function() {
         promesaCarga = (async () => {
             const rawApiBase = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL) ? String(CONFIG.DUNES_CATALOG_API_BASE_URL) : '';
             const apiBase = rawApiBase.endsWith('/') ? rawApiBase.slice(0, -1) : rawApiBase;
-                : '';
             if (apiBase) {
                 try {
                     const apiResp = await fetch(`${apiBase}/announcements`, { cache: 'no-store', headers: { Accept: 'application/json' } });
