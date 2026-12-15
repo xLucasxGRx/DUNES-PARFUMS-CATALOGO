@@ -313,6 +313,11 @@ const ProductosService = (function() {
             ? ofertaFlag
             : (ofertaFlag && precioOfertaVal !== null && precioOfertaVal < precio);
 
+        const precioReferenciaRaw = normalizarNumero(p.precio_referencia ?? p.precioReferencia, null);
+        const precioReferenciaVal = (!esDecant && precioReferenciaRaw !== null && precioReferenciaRaw > precio)
+            ? precioReferenciaRaw
+            : null;
+
         const baseProd = {
             ...p,
             id: idStr,
@@ -329,6 +334,8 @@ const ProductosService = (function() {
             destacado: parseBoolean(p.destacado),
             oferta: ofertaValida,
             precio: precio,
+            precio_referencia: precioReferenciaVal,
+            precioReferencia: precioReferenciaVal,
             precio_oferta: precioOfertaVal,
             precioOferta: precioOfertaVal,
             ocasion: p.ocasion ? limpiarValorImportado(p.ocasion) : '',
@@ -411,7 +418,13 @@ const ProductosService = (function() {
                         apiProducts.push(normalizado);
                     }
 
+                    const esDecantItem = (p) => String(p?.formato || '').toLowerCase().includes('decant')
+                        || String(p?.categoria || '').toLowerCase().includes('decant');
+
                     apiProducts.sort((a, b) => {
+                        const grupoA = esDecantItem(a) ? 1 : 0;
+                        const grupoB = esDecantItem(b) ? 1 : 0;
+                        if (grupoA !== grupoB) return grupoA - grupoB;
                         const ordenA = a.orden !== null && a.orden !== undefined ? a.orden : 9999;
                         const ordenB = b.orden !== null && b.orden !== undefined ? b.orden : 9999;
                         return ordenA - ordenB;
@@ -606,8 +619,13 @@ const ProductosService = (function() {
                 throw new Error("No se encontraron productos válidos en el CSV de Google Sheets.");
             }
 
-            // Ordenar por el campo "orden" si está definido
+            // Ordenar siempre sellados primero y decants después, respetando el campo "orden" dentro de cada formato
+            const esDecantListado = (p) => String(p?.formato || '').toLowerCase().includes('decant')
+                || String(p?.categoria || '').toLowerCase().includes('decant');
             listado.sort((a, b) => {
+                const grupoA = esDecantListado(a) ? 1 : 0;
+                const grupoB = esDecantListado(b) ? 1 : 0;
+                if (grupoA !== grupoB) return grupoA - grupoB;
                 const ordenA = a.orden !== null && a.orden !== undefined ? a.orden : 9999;
                 const ordenB = b.orden !== null && b.orden !== undefined ? b.orden : 9999;
                 return ordenA - ordenB;

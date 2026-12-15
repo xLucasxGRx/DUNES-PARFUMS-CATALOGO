@@ -215,9 +215,11 @@
             const precioActual = esDecant
                 ? `Desde S/ ${precioMinDecant.toFixed(2)}`
                 : 'S/ ' + (tieneOferta ? precioOfertaVal : (prod.precio || 0)).toFixed(2);
+            const precioRefRaw = prod.precio_referencia ?? prod.precioReferencia;
+            const precioRefVal = (!esDecant && typeof precioRefRaw === 'number' && precioRefRaw > (prod.precio || 0)) ? precioRefRaw : null;
             const precioAnteriorHtml = (tieneOferta && typeof prod.precio === 'number')
                 ? `<span class="price-old">S/ ${prod.precio.toFixed(2)}</span>`
-                : '';
+                : (precioRefVal !== null ? `<span class="price-old">S/ ${precioRefVal.toFixed(2)}</span>` : '');
 
             const presentacionFormateada = esDecant ? prod.presentacion : `Sellado · ${prod.presentacion || '100 ml'}`;
 

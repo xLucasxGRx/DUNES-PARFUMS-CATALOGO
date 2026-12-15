@@ -1025,15 +1025,19 @@ function filtrarYRenderizar(productos, estado, grid) {
         return;
     }
 
-    // 2. Copia inmutable para ordenamiento sin mutar array original
-    let resultadoFinal = [...filtrados];
+    // 2. Separación estricta de formatos (sellados primero, decants después) respetando el orden manual en cada grupo
+    const esProductoDecant = (prod) => {
+        const catNorm = normalizarTextoCat(prod.categoria);
+        const formNorm = normalizarTextoCat(prod.formato);
+        return catNorm.includes('decant') || formNorm.includes('decant');
+    };
+
+    const selladosFiltrados = filtrados.filter(prod => !esProductoDecant(prod));
+    const decantsFiltrados = filtrados.filter(prod => esProductoDecant(prod));
 
     if (estado.orden === 'price-asc' || estado.orden === 'price-desc') {
         const getPrecioEfectivo = (prod) => {
-            const catNorm = normalizarTextoCat(prod.categoria);
-            const formNorm = normalizarTextoCat(prod.formato);
-            const esDecant = catNorm.includes('decant') || formNorm.includes('decant');
-            if (esDecant) {
+            if (esProductoDecant(prod)) {
                 if (prod.presentaciones && prod.presentaciones.length > 0) {
                     const validos = prod.presentaciones.map(p => p.precio).filter(p => typeof p === 'number' && p > 0);
                     if (validos.length > 0) return Math.min(...validos);
@@ -1051,12 +1055,15 @@ function filtrarYRenderizar(productos, estado, grid) {
             return prod.precio || 0;
         };
 
-        if (estado.orden === 'price-asc') {
-            resultadoFinal.sort((a, b) => getPrecioEfectivo(a) - getPrecioEfectivo(b));
-        } else {
-            resultadoFinal.sort((a, b) => getPrecioEfectivo(b) - getPrecioEfectivo(a));
-        }
+        const cmpPrecio = estado.orden === 'price-asc'
+            ? (a, b) => getPrecioEfectivo(a) - getPrecioEfectivo(b)
+            : (a, b) => getPrecioEfectivo(b) - getPrecioEfectivo(a);
+
+        selladosFiltrados.sort(cmpPrecio);
+        decantsFiltrados.sort(cmpPrecio);
     }
+
+    const resultadoFinal = [...selladosFiltrados, ...decantsFiltrados];
 
     // 4. Renderizar tarjetas con el diseño completo aprobado
     if (estadoEl) estadoEl.style.display = 'none';
@@ -1126,9 +1133,11 @@ function filtrarYRenderizar(productos, estado, grid) {
         }
 
         const precioActual = esDecant ? `Desde S/ ${precioMinDecant.toFixed(2)}` : 'S/ ' + (tieneOferta ? precioOfertaVal : (prod.precio || 0)).toFixed(2);
+        const precioRefRaw = prod.precio_referencia ?? prod.precioReferencia;
+        const precioRefVal = (!esDecant && typeof precioRefRaw === 'number' && precioRefRaw > (prod.precio || 0)) ? precioRefRaw : null;
         const precioAnteriorHtml = (tieneOferta && typeof prod.precio === 'number')
             ? `<span class="price-old">S/ ${prod.precio.toFixed(2)}</span>`
-            : '';
+            : (precioRefVal !== null ? `<span class="price-old">S/ ${precioRefVal.toFixed(2)}</span>` : '');
 
         const presentacionFormateada = esDecant ? prod.presentacion : `Sellado · ${prod.presentacion || '100 ml'}`;
 
