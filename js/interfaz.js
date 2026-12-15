@@ -423,7 +423,7 @@ async function cargarProductosDestacadosHome() {
 
     destacados.forEach(prod => {
         const card = document.createElement('div');
-        card.className = 'product-card reveal';
+        card.className = 'product-card';
 
         const esDecant = prod.categoria === 'decants';
         const estaAgotado = esDecant
