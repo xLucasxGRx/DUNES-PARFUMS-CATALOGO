@@ -2,17 +2,43 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 
-// Cargar ProductosService en el entorno de pruebas
+// Cargar ProductosService en el entorno de pruebas (FASE 4.6: exclusivamente DUNES CONTROL API)
 const code = fs.readFileSync('js/productos-service.js', 'utf8');
 const CONFIG = {
-    GOOGLE_SHEETS_CSV_URL: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=0&single=true&output=csv',
-    PRODUCTOS_RESPALDO_URL: 'data/productos.json'
+    DUNES_CATALOG_API_BASE_URL: 'https://dunesparfums.duckdns.org/api/v1/catalog'
 };
+const API_MOCK_PRODUCTS = {
+    data: [
+        {
+            id: 'p16', legacy_id: 'p16', nombre: 'Mandarin Sky', marca: 'Armaf',
+            categoria: 'arabe', formato: 'sellado', presentacion: '100 ml', genero: 'hombre',
+            precio: 149, precio_referencia: 189, oferta: false, precio_oferta: null,
+            stock: 2, disponible: true, visible: true, orden: 1,
+            imagen: 'https://cdn.dunesparfums.com/mandarin.webp',
+            imagen_notas: 'https://cdn.dunesparfums.com/mandarin-notas.webp'
+        },
+        {
+            id: 'd2', legacy_id: 'd2', nombre: 'Mandarin Sky', marca: 'Armaf',
+            categoria: 'arabe', formato: 'decant', presentacion: 'Decants', genero: 'hombre',
+            precio: 15, mililitros_disponibles: 15, disponible: true, visible: true, orden: 1001,
+            imagen: 'https://cdn.dunesparfums.com/mandarin-decant.webp',
+            imagen_notas: '',
+            presentaciones: [
+                { ml: 3, nombre: 'Decant 3 ml', precio: 15, disponible: true },
+                { ml: 5, nombre: 'Decant 5 ml', precio: 20, disponible: true },
+                { ml: 10, nombre: 'Decant 10 ml', precio: 30, disponible: true }
+            ]
+        }
+    ]
+};
+global.fetch = async () => ({ ok: true, status: 200, json: async () => API_MOCK_PRODUCTS });
 eval(code.replace('const ProductosService', 'global.ProductosService'));
 
-test('ProductosService - Carga exitosa desde Google Sheets CSV real', async () => {
+test('ProductosService - Carga exitosa exclusivamente desde DUNES CONTROL API', async () => {
+    ProductosService.limpiarCacheMemoria();
+    global.fetch = async () => ({ ok: true, status: 200, json: async () => API_MOCK_PRODUCTS });
     const res = await ProductosService.cargarProductos();
-    assert.strictEqual(res.origen, 'google-sheets');
+    assert.strictEqual(res.origen, 'dunes-control-api');
     assert.ok(Array.isArray(res.productos));
     assert.ok(res.productos.length > 0);
     
@@ -44,16 +70,14 @@ test('ProductosService - Normalización de encabezados dinámicos con BOM o salt
     assert.strictEqual(ProductosService._normalizarCabecera('  GENERO  '), 'genero');
 });
 
-test('ProductosService - Fallback transparente a JSON si Google Sheets falla', async () => {
-    const originalUrl = CONFIG.GOOGLE_SHEETS_CSV_URL;
-    CONFIG.GOOGLE_SHEETS_CSV_URL = 'https://url.inexistente.google.com/invalid.csv';
+test('ProductosService - Sin fallback a JSON ni Sheets si DUNES CONTROL API falla', async () => {
+    ProductosService.limpiarCacheMemoria();
+    global.fetch = async () => ({ ok: false, status: 503 });
     try {
-        const res = await ProductosService.cargarProductos();
-        assert.strictEqual(res.origen, 'json-respaldo');
-        assert.ok(Array.isArray(res.productos));
-        assert.ok(res.productos.length > 0);
+        await assert.rejects(() => ProductosService.cargarProductos(), /HTTP 503/);
     } finally {
-        CONFIG.GOOGLE_SHEETS_CSV_URL = originalUrl;
+        global.fetch = async () => ({ ok: true, status: 200, json: async () => API_MOCK_PRODUCTS });
+        ProductosService.limpiarCacheMemoria();
     }
 });
 

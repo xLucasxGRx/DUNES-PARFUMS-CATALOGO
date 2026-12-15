@@ -290,67 +290,44 @@ const CuponesService = (function () {
             try {
                 const rawApiBase = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL)
                     ? String(CONFIG.DUNES_CATALOG_API_BASE_URL)
-                    : ((typeof window !== 'undefined' && window.DUNES_CATALOG_API_BASE_URL) ? String(window.DUNES_CATALOG_API_BASE_URL) : '');
+                    : ((typeof window !== 'undefined' && window.CONFIG && window.CONFIG.DUNES_CATALOG_API_BASE_URL)
+                        ? String(window.CONFIG.DUNES_CATALOG_API_BASE_URL)
+                        : ((typeof window !== 'undefined' && window.DUNES_CATALOG_API_BASE_URL) ? String(window.DUNES_CATALOG_API_BASE_URL) : ''));
                 const apiBase = rawApiBase.trim().replace(/\/+$/, '');
                 const timeoutMs = (typeof CONFIG_CUPONES !== 'undefined' && CONFIG_CUPONES.timeoutMs)
                     ? CONFIG_CUPONES.timeoutMs
                     : 8000;
 
-                if (apiBase) {
-                    const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                    const apiTimer = apiController ? setTimeout(() => apiController.abort(), timeoutMs) : null;
-                    try {
-                        const apiResp = await fetch(`${apiBase}/coupons`, {
-                            cache: 'no-store',
-                            headers: { Accept: 'application/json' },
-                            signal: apiController ? apiController.signal : undefined
-                        });
-                        if (apiTimer) clearTimeout(apiTimer);
-                        if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
-                        const payload = await apiResp.json();
-                        if (!payload || !Array.isArray(payload.data)) throw new Error('Contrato de cupones inválido');
-
-                        const codigosVistos = new Set();
-                        const cuponesApi = [];
-                        for (const row of payload.data) {
-                            const normalizado = normalizarCuponCrudo(row, codigosVistos);
-                            if (normalizado) cuponesApi.push(normalizado);
-                        }
-                        cuponesApi.sort((a, b) => a.orden - b.orden);
-                        cuponesCache = cuponesApi;
-                        return cuponesCache;
-                    } catch (apiError) {
-                        if (apiTimer) clearTimeout(apiTimer);
-                        console.warn('[CuponesService] API DUNES CONTROL no disponible; se intentará la fuente CSV anterior:', apiError.message);
-                    }
+                if (!apiBase) {
+                    cuponesCache = [];
+                    return [];
                 }
 
-                const urlConfig = (typeof CONFIG_CUPONES !== 'undefined' && CONFIG_CUPONES.sheetsCsvUrl)
-                    ? CONFIG_CUPONES.sheetsCsvUrl
-                    : ((typeof CONFIG !== 'undefined' && CONFIG.GOOGLE_SHEETS_CUPONES_CSV_URL)
-                        ? CONFIG.GOOGLE_SHEETS_CUPONES_CSV_URL
-                        : "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=716279816&single=true&output=csv");
-
-                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
-
+                const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const apiTimer = apiController ? setTimeout(() => apiController.abort(), timeoutMs) : null;
                 try {
-                    const resp = await fetch(urlConfig, {
-                        signal: controller ? controller.signal : undefined,
-                        cache: 'no-cache'
+                    const apiResp = await fetch(`${apiBase}/coupons`, {
+                        cache: 'no-store',
+                        headers: { Accept: 'application/json' },
+                        signal: apiController ? apiController.signal : undefined
                     });
-                    if (timer) clearTimeout(timer);
+                    if (apiTimer) clearTimeout(apiTimer);
+                    if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
+                    const payload = await apiResp.json();
+                    if (!payload || !Array.isArray(payload.data)) throw new Error('Contrato de cupones inválido');
 
-                    if (!resp.ok) {
-                        throw new Error(`Respuesta HTTP con error: ${resp.status} ${resp.statusText}`);
+                    const codigosVistos = new Set();
+                    const cuponesApi = [];
+                    for (const row of payload.data) {
+                        const normalizado = normalizarCuponCrudo(row, codigosVistos);
+                        if (normalizado) cuponesApi.push(normalizado);
                     }
-
-                    const csvText = await resp.text();
-                    cuponesCache = procesarCSVCupones(csvText);
+                    cuponesApi.sort((a, b) => a.orden - b.orden);
+                    cuponesCache = cuponesApi;
                     return cuponesCache;
-                } catch (err) {
-                    if (timer) clearTimeout(timer);
-                    console.error('[CuponesService] Fallo al consultar cupones desde Google Sheets:', err.message || err);
+                } catch (apiError) {
+                    if (apiTimer) clearTimeout(apiTimer);
+                    console.warn('[CuponesService] API DUNES CONTROL no disponible:', apiError.message || apiError);
                     cuponesCache = [];
                     return [];
                 }

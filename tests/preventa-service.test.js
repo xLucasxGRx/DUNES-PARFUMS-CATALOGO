@@ -11,9 +11,19 @@ const { CSV_SAMPLE_PREVENTA, FIXTURE_PREVENTA_JSON } = require('./fixtures/preve
 const ROOT_DIR = path.join(__dirname, '..');
 const originalFetch = globalThis.fetch;
 
+const API_PREVENTA_SAMPLE = [
+    { id: 'prev-1', nombre: 'Khamrah Qahwa', marca: 'Lattafa', categoria: 'Árabe', genero: 'Unisex', formato_presentacion: '100 ml', precio_regular: 230, precio_preventa: 195, stock: 8, disponible: true, visible: true, imagen: 'https://dunesparfums.com/img/preventa/khamrah-qahwa.webp', ocasion: 'Citas,Noche' },
+    { id: 'prev-2', nombre: 'Club de Nuit Iconic', marca: 'Armaf', categoria: 'Árabe', genero: 'Hombre', formato_presentacion: '105 ml', precio_regular: 210, precio_preventa: 175, stock: 5, disponible: 'si', visible: 'true', imagen: 'https://dunesparfums.com/img/preventa/cdni.webp', ocasion: 'Versátil,Diario,Citas' },
+    { id: 'prev-3', nombre: 'Yara Moi', marca: 'Lattafa', categoria: 'Árabe', genero: 'Mujer', formato_presentacion: '100 ml', precio_regular: 160, precio_preventa: 135, stock: 0, disponible: 'false', visible: 'true', imagen: 'https://dunesparfums.com/img/preventa/yara.webp', ocasion: 'Diario' },
+    { id: 'prev-4', nombre: 'Sauvage Elixir', marca: 'Dior', categoria: 'Diseñador', genero: 'Hombre', formato_presentacion: '60 ml', precio_regular: 650, precio_preventa: 580, stock: 3, disponible: '1', visible: 'false', imagen: 'https://dunesparfums.com/img/preventa/sauvage.webp', ocasion: 'Noche,Formal' },
+    { id: 'prev-5', nombre: 'Oud Maracujá', marca: 'Maison Crivelli', categoria: 'Nicho', genero: 'Unisex', formato_presentacion: '50 ml', precio_regular: 980, precio_preventa: 850, stock: 2, disponible: true, visible: true, imagen: 'https://dunesparfums.com/img/preventa/oud.webp', ocasion: 'Noche' },
+    { id: 'prev-6', nombre: 'Producto Oculto', marca: 'Test', categoria: 'Árabe', genero: 'Unisex', formato_presentacion: '100 ml', precio_regular: 120, precio_preventa: 100, stock: 1, disponible: '0', visible: '0', imagen: 'https://dunesparfums.com/img/preventa/oculto.webp', ocasion: 'Diario' }
+];
+
 // Simulación de entorno de navegador global
 beforeEach(() => {
     globalThis.window = globalThis;
+    globalThis.window.DUNES_CATALOG_API_BASE_URL = 'https://dunesparfums.duckdns.org/api/v1/catalog';
     delete globalThis.CONFIG_PREVENTA;
     eval(fs.readFileSync(path.join(ROOT_DIR, 'js', 'preventa-service.js'), 'utf8'));
     if (globalThis.PreventaService && typeof globalThis.PreventaService.limpiarCache === 'function') {
@@ -21,11 +31,10 @@ beforeEach(() => {
     }
 });
 
-test('1. PreventaService - Carga y parseo de CSV con las 12 columnas requeridas', async () => {
-    globalThis.fetch = async (url) => ({
+test('1. PreventaService - Carga y normalización desde DUNES CONTROL API con las 12 columnas requeridas', async () => {
+    globalThis.fetch = async () => ({
         ok: true,
-        text: async () => CSV_SAMPLE_PREVENTA,
-        json: async () => []
+        json: async () => ({ data: API_PREVENTA_SAMPLE })
     });
 
     const productos = await globalThis.PreventaService.cargarProductos();
@@ -51,8 +60,7 @@ test('1. PreventaService - Carga y parseo de CSV con las 12 columnas requeridas'
 test('2. PreventaService - Normalización de booleanos (true, false, si, no, 1, 0)', async () => {
     globalThis.fetch = async () => ({
         ok: true,
-        text: async () => CSV_SAMPLE_PREVENTA,
-        json: async () => []
+        json: async () => ({ data: API_PREVENTA_SAMPLE })
     });
 
     const productos = await globalThis.PreventaService.cargarProductos();
@@ -81,8 +89,7 @@ test('2. PreventaService - Normalización de booleanos (true, false, si, no, 1, 
 test('3. PreventaService - obtenerProductosVisibles() excluye productos con visible = false', async () => {
     globalThis.fetch = async () => ({
         ok: true,
-        text: async () => CSV_SAMPLE_PREVENTA,
-        json: async () => []
+        json: async () => ({ data: API_PREVENTA_SAMPLE })
     });
 
     await globalThis.PreventaService.cargarProductos();
@@ -98,8 +105,7 @@ test('3. PreventaService - obtenerProductosVisibles() excluye productos con visi
 test('4. PreventaService - obtenerProductosDisponibles() filtra visibles con disponible = true y stock > 0', async () => {
     globalThis.fetch = async () => ({
         ok: true,
-        text: async () => CSV_SAMPLE_PREVENTA,
-        json: async () => []
+        json: async () => ({ data: API_PREVENTA_SAMPLE })
     });
 
     await globalThis.PreventaService.cargarProductos();
@@ -112,39 +118,25 @@ test('4. PreventaService - obtenerProductosDisponibles() filtra visibles con dis
     assert.equal(disponibles.every(p => p.visible && p.disponible && p.stock > 0), true);
 });
 
-test('5. PreventaService - Fallback a data/preventa.json únicamente en modo pruebas unitarias si permitirFallback es true', async () => {
-    globalThis.CONFIG_PREVENTA = {
-        sheetsCsvUrl: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=1833078058&single=true&output=csv',
-        respaldoJsonUrl: 'data/preventa.json',
-        permitirFallback: true,
-        timeoutMs: 8000
-    };
-    globalThis.fetch = async (url) => {
-        if (url.includes('docs.google.com')) {
-            throw new Error('Network error Google Sheets unreachable');
-        }
-        if (url.includes('data/preventa.json')) {
-            return {
-                ok: true,
-                json: async () => FIXTURE_PREVENTA_JSON
-            };
-        }
-        return { ok: false, status: 404 };
+test('5. PreventaService - Sin fallback a data/preventa.json ni Google Sheets cuando DUNES CONTROL API falla', async () => {
+    let fetchCalls = 0;
+    globalThis.fetch = async () => {
+        fetchCalls++;
+        throw new Error('Network error DUNES CONTROL API unreachable');
     };
 
-    const productos = await globalThis.PreventaService.cargarProductos(true);
-    assert.equal(Array.isArray(productos), true);
-    assert.equal(productos.length, 2);
-    assert.equal(productos[0].nombre, 'Khamrah Qahwa');
-    assert.equal(productos[1].nombre, 'Club de Nuit Iconic');
-    assert.equal(globalThis.PreventaService.obtenerOrigen(), 'json-pruebas');
+    await assert.rejects(
+        () => globalThis.PreventaService.cargarProductos(true),
+        /Network error DUNES CONTROL API unreachable/
+    );
+    assert.equal(fetchCalls, 1);
+    assert.equal(globalThis.PreventaService.obtenerOrigen(), 'error');
 });
 
-test('6. PreventaService - Resiliencia ante CSV con solo encabezados o datos vacíos', async () => {
+test('6. PreventaService - Resiliencia ante lista vacía [] desde DUNES CONTROL API', async () => {
     globalThis.fetch = async () => ({
         ok: true,
-        text: async () => 'nombre,marca,categoria,genero,formato_presentacion,precio_regular,precio_preventa,stock,disponible,visible,imagen,ocasion\n',
-        json: async () => []
+        json: async () => ({ data: [] })
     });
 
     const productos = await globalThis.PreventaService.cargarProductos();
@@ -225,8 +217,7 @@ test('9. preventa/index.html - Aislamiento estricto: cero dependencias acopladas
 test('10. PreventaService - Manejo y preservación de múltiples valores de ocasión separados por coma ("Citas,Noche", "Versátil,Diario,Citas")', async () => {
     globalThis.fetch = async () => ({
         ok: true,
-        text: async () => CSV_SAMPLE_PREVENTA,
-        json: async () => []
+        json: async () => ({ data: API_PREVENTA_SAMPLE })
     });
 
     const productos = await globalThis.PreventaService.cargarProductos();
@@ -249,8 +240,7 @@ test('10. PreventaService - Manejo y preservación de múltiples valores de ocas
 test('11. PreventaService - Compatibilidad estricta con la lógica de filtros del catálogo (coincideOcasion)', async () => {
     globalThis.fetch = async () => ({
         ok: true,
-        text: async () => CSV_SAMPLE_PREVENTA,
-        json: async () => []
+        json: async () => ({ data: API_PREVENTA_SAMPLE })
     });
 
     const productos = await globalThis.PreventaService.cargarProductos();
@@ -295,47 +285,33 @@ test('11. PreventaService - Compatibilidad estricta con la lógica de filtros de
     assert.equal(coincideOcasion(cdni.ocasion, 'todas'), true, 'CDNI debe coincidir con todas');
 });
 
-test('12. PreventaService - Carga exitosa desde Google Sheets CSV real (hoja PREVENTA, GID 1833078058)', async () => {
-    // Restaurar fetch nativo de Node.js si estaba simulado
-    globalThis.fetch = originalFetch;
-    
-    // Configuración real con GID 1833078058
-    globalThis.CONFIG_PREVENTA = {
-        sheetsCsvUrl: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=1833078058&single=true&output=csv',
-        respaldoJsonUrl: 'data/preventa.json',
-        timeoutMs: 15000
+test('12. PreventaService - Carga exclusiva desde DUNES CONTROL API (/preorders)', async () => {
+    let requestedUrl = '';
+    globalThis.fetch = async (url) => {
+        requestedUrl = url;
+        return { ok: true, json: async () => ({ data: API_PREVENTA_SAMPLE }) };
     };
 
     const productos = await globalThis.PreventaService.cargarProductos(true);
+    assert.equal(requestedUrl, 'https://dunesparfums.duckdns.org/api/v1/catalog/preorders');
     assert.equal(Array.isArray(productos), true);
-    assert.equal(productos.length >= 1, true, 'Debe cargar al menos 1 producto real');
+    assert.equal(productos.length >= 1, true, 'Debe cargar productos desde API');
 
     const prod = productos[0];
-    assert.equal(prod.nombre.toLowerCase().includes('khamrah'), true, 'El producto real debe ser Khamrah');
+    assert.equal(prod.nombre.toLowerCase().includes('khamrah'), true);
     assert.equal(typeof prod.precio_regular, 'number');
     assert.equal(typeof prod.precio_preventa, 'number');
     assert.equal(typeof prod.stock, 'number');
     assert.equal(typeof prod.disponible, 'boolean');
     assert.equal(typeof prod.visible, 'boolean');
     assert.equal(typeof prod.ocasion, 'string');
-    assert.equal(prod.ocasion.includes(','), true, 'La ocasión debe contener valores múltiples separados por coma');
-
-    const visibles = globalThis.PreventaService.obtenerProductosVisibles();
-    assert.equal(visibles.length >= 1, true);
-    assert.equal(visibles.every(v => v.visible === true), true, 'Todos los productos visibles deben tener visible=true');
-    if (prod.visible) {
-        assert.equal(visibles[0].nombre, prod.nombre);
-    }
-    assert.equal(globalThis.PreventaService.obtenerOrigen(), 'google-sheets');
+    assert.equal(prod.ocasion.includes(','), true);
+    assert.equal(globalThis.PreventaService.obtenerOrigen(), 'dunes-control-api');
 });
 
-test('13. PreventaService - En producción NO se utiliza preventa.json ni activa fallback ante error de Google Sheets', async () => {
-    delete globalThis.CONFIG_PREVENTA;
-    globalThis.fetch = async (url) => {
-        if (url.includes('docs.google.com')) {
-            throw new Error('Network error simulated in production');
-        }
-        return { ok: false, status: 500 };
+test('13. PreventaService - En producción NO se utiliza preventa.json ni activa fallback ante error de API', async () => {
+    globalThis.fetch = async () => {
+        throw new Error('Network error simulated in production');
     };
 
     await assert.rejects(
@@ -348,17 +324,15 @@ test('13. PreventaService - En producción NO se utiliza preventa.json ni activa
     assert.equal(globalThis.PreventaService.obtenerProductos().length, 0);
 });
 
-test('14. PreventaService - Flujo de producción exclusivo con Google Sheets (origen = "google-sheets")', async () => {
-    delete globalThis.CONFIG_PREVENTA;
-    globalThis.fetch = async (url) => ({
+test('14. PreventaService - Flujo de producción exclusivo con DUNES CONTROL API (origen = "dunes-control-api")', async () => {
+    globalThis.fetch = async () => ({
         ok: true,
-        text: async () => CSV_SAMPLE_PREVENTA,
-        json: async () => []
+        json: async () => ({ data: API_PREVENTA_SAMPLE })
     });
 
     const productos = await globalThis.PreventaService.cargarProductos(true);
     assert.equal(Array.isArray(productos), true);
-    assert.equal(globalThis.PreventaService.obtenerOrigen(), 'google-sheets');
+    assert.equal(globalThis.PreventaService.obtenerOrigen(), 'dunes-control-api');
 });
 
 test('15. FASE P2.3 - Grid responsive (4 col desktop, 3 col tablet, 2 col móvil) y estructura visual de .preventa-card', () => {
@@ -412,15 +386,11 @@ test('16. FASE P5.1 - PreventaService.formatearFechaLlegada() trata fecha_llegad
     assert.equal(fn('Próximamente en tienda'), 'Próximamente en tienda');
 });
 
-test('17. FASE P5.1 - PreventaService.cargarConfiguracionPreventa() lee y parsea CONFIG_PREVENTA con activo=true y texto libre', async () => {
-    const csvSampleConfig = 'fecha_llegada,mensaje,activo\r\nFINES DE OCTUBRE,"Próxima llegada de fragancias",TRUE\r\n';
-
-    globalThis.fetch = async (url) => {
-        return {
-            ok: true,
-            text: async () => csvSampleConfig
-        };
-    };
+test('17. FASE P5.1 - PreventaService.cargarConfiguracionPreventa() lee /preorder-config con activo=true y texto libre', async () => {
+    globalThis.fetch = async () => ({
+        ok: true,
+        json: async () => ({ data: { fecha_llegada: 'FINES DE OCTUBRE', mensaje: 'Próxima llegada de fragancias', activo: true } })
+    });
 
     const config = await globalThis.PreventaService.cargarConfiguracionPreventa({ forzarRecarga: true });
 
@@ -436,14 +406,10 @@ test('17. FASE P5.1 - PreventaService.cargarConfiguracionPreventa() lee y parsea
 });
 
 test('18. FASE P5.1 - PreventaService.cargarConfiguracionPreventa() con activo=false o variantes', async () => {
-    const csvInactivo = 'fecha_llegada,mensaje_llegada,activo\r\n30 DE OCTUBRE,"Próxima llegada de fragancias",FALSE\r\n';
-
-    globalThis.fetch = async (url) => {
-        return {
-            ok: true,
-            text: async () => csvInactivo
-        };
-    };
+    globalThis.fetch = async () => ({
+        ok: true,
+        json: async () => ({ data: { fecha_llegada: '30 DE OCTUBRE', mensaje: 'Próxima llegada de fragancias', activo: false } })
+    });
 
     const config = await globalThis.PreventaService.cargarConfiguracionPreventa({ forzarRecarga: true });
 
@@ -536,13 +502,17 @@ test('21. FASE P5.3 - normalizarNumero() procesa correctamente separadores de mi
 });
 
 test('22. FASE P5.3 - Caso puntual Xerjoff 1861 Naxos 100ml: precio_regular "1,299.00" y precio_preventa "999.00"', async () => {
-    const csvXerjoff = 'nombre,marca,categoria,genero,formato_presentacion,precio_regular,precio_preventa,stock,disponible,visible,imagen,ocasion\r\n' +
-        '"Xerjoff 1861 Naxos 100ml","Xerjoff","Nicho","Unisex","100 ml","1,299.00","999.00","5","true","true","https://dunesparfums.com/img/preventa/naxos.webp","Elegante,Citas"\r\n';
-
-    globalThis.fetch = async (url) => ({
+    globalThis.fetch = async () => ({
         ok: true,
-        text: async () => csvXerjoff,
-        json: async () => []
+        json: async () => ({
+            data: [{
+                id: 'prev-naxos', nombre: 'Xerjoff 1861 Naxos 100ml', marca: 'Xerjoff',
+                categoria: 'Nicho', genero: 'Unisex', formato_presentacion: '100 ml',
+                precio_regular: '1,299.00', precio_preventa: '999.00', stock: 5,
+                disponible: true, visible: true, imagen: 'https://dunesparfums.com/img/preventa/naxos.webp',
+                ocasion: 'Elegante,Citas'
+            }]
+        })
     });
 
     const productos = await globalThis.PreventaService.cargarProductos(true);

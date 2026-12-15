@@ -199,8 +199,8 @@ test('API Productos - Prioridad DUNES CONTROL, precios oferta, visibilidad, stoc
     assert.equal(res.productos[2].disponible, false);
 });
 
-test('API Productos - Respeta lista vacía 200 sin caer a Google Sheets, pero cae a respaldo si API falla', async () => {
-    const sb = createSandbox('https://control.dunesparfums.com/api/v1/catalog');
+test('API Productos - Respeta lista vacía 200 y ante fallo HTTP 503 NO hace fallback a Google Sheets ni productos.json', async () => {
+    const sb = createSandbox('https://dunesparfums.duckdns.org/api/v1/catalog');
     let calledUrls = [];
 
     sb.fetch = async (url) => {
@@ -215,30 +215,21 @@ test('API Productos - Respeta lista vacía 200 sin caer a Google Sheets, pero ca
     const resVacio = await sb.ProductosService.cargarProductos();
     assert.equal(resVacio.origen, 'dunes-control-api');
     assert.deepEqual(Array.from(resVacio.productos), []);
-    assert.equal(calledUrls.length, 1, 'No debe llamar a Google Sheets si la API respondió 200 con []');
+    assert.equal(calledUrls.length, 1, 'No debe llamar a fuentes secundarias si la API respondió 200 con []');
 
-    // Ahora simular caída de API -> debe intentar Google Sheets CSV
+    // Simular caída de API -> debe lanzar error sin caer jamás a Google Sheets ni productos.json
     sb.ProductosService.limpiarCacheMemoria();
     calledUrls = [];
     sb.fetch = async (url) => {
         calledUrls.push(url);
-        if (url.includes('/api/v1/catalog/products')) {
-            return { ok: false, status: 503 };
-        }
-        return {
-            ok: true,
-            status: 200,
-            text: async () => [
-                'id,nombre,marca,categoria,formato,genero,disponible,visible,imagen,precio,stock,presentacion',
-                'p1,Khamrah Sheets,Lattafa,arabe,sellado,unisex,true,true,img/p1.webp,180,2,100 ml'
-            ].join('\n')
-        };
+        return { ok: false, status: 503 };
     };
 
-    const resFallback = await sb.ProductosService.cargarProductos();
-    assert.equal(resFallback.origen, 'google-sheets');
-    assert.equal(resFallback.productos.length, 1);
-    assert.equal(calledUrls.length, 2);
+    await assert.rejects(
+        () => sb.ProductosService.cargarProductos(),
+        /HTTP 503/
+    );
+    assert.equal(calledUrls.length, 1, 'No debe intentar ningún fallback externo tras fallo de API');
 });
 
 test('API Preventas - Consume /preorders y /preorder-config respetando campos reales y fallback', async () => {

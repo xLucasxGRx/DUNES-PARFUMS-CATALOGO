@@ -12,9 +12,7 @@ const PreventaService = (function () {
     let origenDatos = 'desconocido';
 
     const CONFIG_DEFAULT = {
-        sheetsCsvUrl: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=1833078058&single=true&output=csv",
-        configSheetsCsvUrl: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=297886514&single=true&output=csv",
-        respaldoJsonUrl: null, // Desactivado para producción: Google Sheets es la única fuente oficial
+        respaldoJsonUrl: null,
         permitirFallback: false,
         timeoutMs: 8000,
         apiBaseUrl: ''
@@ -256,118 +254,47 @@ const PreventaService = (function () {
 
         promesaCarga = (async () => {
             try {
-                if (config.apiBaseUrl) {
-                    const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                    const apiTimeoutId = apiController ? setTimeout(() => apiController.abort(), config.timeoutMs || 8000) : null;
-                    try {
-                        const apiResp = await fetch(`${config.apiBaseUrl}/preorders`, {
-                            cache: 'no-store',
-                            headers: { 'Accept': 'application/json' },
-                            signal: apiController ? apiController.signal : undefined
-                        });
-                        if (apiTimeoutId) clearTimeout(apiTimeoutId);
-                        if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
-                        const payload = await apiResp.json();
-                        if (!payload || !Array.isArray(payload.data)) throw new Error('Contrato de preventa inválido');
-                        productosCache = payload.data
-                            .filter(row => row && typeof row === 'object' && limpiarValor(row.nombre))
-                            .map((row, index) => transformarFilaAProducto({
-                                id: row.id,
-                                nombre: row.nombre,
-                                marca: row.marca,
-                                categoria: row.categoria,
-                                genero: row.genero,
-                                formato_presentacion: row.formato_presentacion,
-                                precio_regular: row.precio_regular,
-                                precio_preventa: row.precio_preventa,
-                                stock: row.stock,
-                                disponible: row.disponible,
-                                visible: row.visible,
-                                imagen: row.imagen,
-                                ocasion: row.ocasion
-                            }, index));
-                        origenDatos = 'dunes-control-api';
-                        return productosCache;
-                    } catch (apiError) {
-                        if (apiTimeoutId) clearTimeout(apiTimeoutId);
-                        console.warn('[PreventaService] API DUNES CONTROL no disponible; se intentará la fuente CSV anterior:', apiError.message);
-                    }
+                if (!config.apiBaseUrl) {
+                    throw new Error('DUNES CONTROL API no está configurada para preventas');
                 }
 
-                if (!config.sheetsCsvUrl) {
-                    if (config.permitirFallback && config.respaldoJsonUrl) {
-                        const fallbackData = await cargarRespaldoLocal(config.respaldoJsonUrl);
-                        productosCache = fallbackData;
-                        origenDatos = 'json-pruebas';
-                        return productosCache;
-                    }
-                    throw new Error('No se ha configurado la URL de Google Sheets PREVENTA');
-                }
-
-                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                const timeoutId = controller ? setTimeout(() => controller.abort(), config.timeoutMs) : null;
-
-                const response = await fetch(config.sheetsCsvUrl, {
-                    signal: controller ? controller.signal : undefined
-                });
-
-                if (timeoutId) clearTimeout(timeoutId);
-
-                if (!response.ok) {
-                    throw new Error(`Google Sheets devolvió status ${response.status}`);
-                }
-
-                const csvText = await response.text();
-                const rows = parseCSV(csvText);
-
-                if (rows.length <= 1) {
-                    // Solo cabecera o vacío
-                    productosCache = [];
-                    origenDatos = 'google-sheets';
-                    return productosCache;
-                }
-
-                const rawHeaders = rows[0].map(h => normalizarCabecera(h));
-                const dataRows = rows.slice(1);
-
-                const productos = [];
-                dataRows.forEach((row, rowIndex) => {
-                    if (row.length === 0 || (row.length === 1 && !row[0])) {
-                        return; // Fila vacía
-                    }
-                    const filaObj = {};
-                    rawHeaders.forEach((header, colIndex) => {
-                        filaObj[header] = row[colIndex] ?? '';
+                const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const apiTimeoutId = apiController ? setTimeout(() => apiController.abort(), config.timeoutMs || 8000) : null;
+                try {
+                    const apiResp = await fetch(`${config.apiBaseUrl}/preorders`, {
+                        cache: 'no-store',
+                        headers: { 'Accept': 'application/json' },
+                        signal: apiController ? apiController.signal : undefined
                     });
-
-                    // Validar que al menos tenga nombre
-                    if (!limpiarValor(filaObj.nombre)) {
-                        return;
-                    }
-
-                    productos.push(transformarFilaAProducto(filaObj, rowIndex));
-                });
-
-                productosCache = productos;
-                origenDatos = 'google-sheets';
-                console.log(`[PreventaService] Éxito: ${productosCache.length} producto(s) cargado(s) directamente desde Google Sheets PREVENTA.`);
-                return productosCache;
-            } catch (error) {
-                console.error('[PreventaService] Error al conectar con Google Sheets PREVENTA:', error.message);
-                if (config.permitirFallback && config.respaldoJsonUrl) {
-                    console.warn('[PreventaService] Modo pruebas unitarias: Activando fallback local:', config.respaldoJsonUrl);
-                    try {
-                        const fallbackData = await cargarRespaldoLocal(config.respaldoJsonUrl);
-                        productosCache = fallbackData;
-                        origenDatos = 'json-pruebas';
-                        return productosCache;
-                    } catch (fallbackError) {
-                        console.error('[PreventaService] Falló también el respaldo de pruebas:', fallbackError.message);
-                        productosCache = [];
-                        origenDatos = 'error';
-                        return productosCache;
-                    }
+                    if (apiTimeoutId) clearTimeout(apiTimeoutId);
+                    if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
+                    const payload = await apiResp.json();
+                    if (!payload || !Array.isArray(payload.data)) throw new Error('Contrato de preventa inválido');
+                    productosCache = payload.data
+                        .filter(row => row && typeof row === 'object' && limpiarValor(row.nombre))
+                        .map((row, index) => transformarFilaAProducto({
+                            id: row.id,
+                            nombre: row.nombre,
+                            marca: row.marca,
+                            categoria: row.categoria,
+                            genero: row.genero,
+                            formato_presentacion: row.formato_presentacion,
+                            precio_regular: row.precio_regular,
+                            precio_preventa: row.precio_preventa,
+                            stock: row.stock,
+                            disponible: row.disponible,
+                            visible: row.visible,
+                            imagen: row.imagen,
+                            ocasion: row.ocasion
+                        }, index));
+                    origenDatos = 'dunes-control-api';
+                    return productosCache;
+                } catch (apiError) {
+                    if (apiTimeoutId) clearTimeout(apiTimeoutId);
+                    throw apiError;
                 }
+            } catch (error) {
+                console.error('[PreventaService] Error al conectar con DUNES CONTROL API (preventas):', error.message || error);
                 productosCache = [];
                 origenDatos = 'error';
                 throw error;
@@ -444,92 +371,39 @@ const PreventaService = (function () {
 
         promesaCargaConfig = (async () => {
             const config = obtenerConfig();
-            const configUrl = config.configSheetsCsvUrl || CONFIG_DEFAULT.configSheetsCsvUrl;
 
             try {
-                if (config.apiBaseUrl) {
-                    const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                    const apiTimeoutId = apiController ? setTimeout(() => apiController.abort(), config.timeoutMs || 8000) : null;
-                    try {
-                        const apiResp = await fetch(`${config.apiBaseUrl}/preorder-config`, {
-                            cache: 'no-store',
-                            headers: { 'Accept': 'application/json' },
-                            signal: apiController ? apiController.signal : undefined
-                        });
-                        if (apiTimeoutId) clearTimeout(apiTimeoutId);
-                        if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
-                        const payload = await apiResp.json();
-                        const row = payload?.data;
-                        if (!row || typeof row !== 'object') throw new Error('Contrato de configuración de preventa inválido');
-                        const rawFecha = String(row.fecha_llegada ?? '');
-                        configPreventaCache = {
-                            fecha_llegada: rawFecha,
-                            fecha_llegada_formateada: formatearFechaLlegada(rawFecha),
-                            mensaje: String(row.mensaje || 'Reserva tu fragancia y asegura tu precio especial de preventa.'),
-                            activo: normalizarBooleano(row.activo)
-                        };
-                        return configPreventaCache;
-                    } catch (apiError) {
-                        if (apiTimeoutId) clearTimeout(apiTimeoutId);
-                        console.warn('[PreventaService] API DUNES CONTROL no disponible; se intentará CONFIG_PREVENTA CSV:', apiError.message);
-                    }
+                if (!config.apiBaseUrl) {
+                    throw new Error('DUNES CONTROL API no configurada para preorder-config');
                 }
 
-                const sep = configUrl.includes('?') ? '&' : '?';
-                const urlConTimestamp = `${configUrl}${sep}_t=${Date.now()}`;
-                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                const timeoutId = controller ? setTimeout(() => controller.abort(), config.timeoutMs || 8000) : null;
-
-                const response = await fetch(urlConTimestamp, {
-                    cache: 'no-store',
-                    headers: { 'Accept': 'text/csv,text/plain,*/*' },
-                    signal: controller ? controller.signal : undefined
-                });
-
-                if (timeoutId) clearTimeout(timeoutId);
-
-                if (!response.ok) {
-                    throw new Error(`HTTP ${response.status} al cargar CONFIG_PREVENTA`);
+                const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const apiTimeoutId = apiController ? setTimeout(() => apiController.abort(), config.timeoutMs || 8000) : null;
+                try {
+                    const apiResp = await fetch(`${config.apiBaseUrl}/preorder-config`, {
+                        cache: 'no-store',
+                        headers: { 'Accept': 'application/json' },
+                        signal: apiController ? apiController.signal : undefined
+                    });
+                    if (apiTimeoutId) clearTimeout(apiTimeoutId);
+                    if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
+                    const payload = await apiResp.json();
+                    const row = payload?.data;
+                    if (!row || typeof row !== 'object') throw new Error('Contrato de configuración de preventa inválido');
+                    const rawFecha = String(row.fecha_llegada ?? '');
+                    configPreventaCache = {
+                        fecha_llegada: rawFecha,
+                        fecha_llegada_formateada: formatearFechaLlegada(rawFecha),
+                        mensaje: String(row.mensaje || 'Reserva tu fragancia y asegura tu precio especial de preventa.'),
+                        activo: normalizarBooleano(row.activo)
+                    };
+                    return configPreventaCache;
+                } catch (apiError) {
+                    if (apiTimeoutId) clearTimeout(apiTimeoutId);
+                    throw apiError;
                 }
-
-                const csvText = await response.text();
-                const rows = parseCSV(csvText);
-
-                if (!rows || rows.length < 2) {
-                    throw new Error('CSV de CONFIG_PREVENTA vacío o sin datos');
-                }
-
-                const headerRow = rows[0].map(h => normalizarCabecera(h));
-                const dataRow = rows[1];
-
-                const findVal = (colNames) => {
-                    for (const name of colNames) {
-                        const idx = headerRow.findIndex(h => h === name || h.replace(/\s+/g, '_') === name);
-                        if (idx !== -1 && dataRow[idx] !== undefined) {
-                            return limpiarValor(dataRow[idx]);
-                        }
-                    }
-                    return '';
-                };
-
-                const rawFecha = findVal(['fecha_llegada', 'fecha', 'llegada']);
-                const rawMensaje = findVal(['mensaje', 'mensaje_llegada', 'texto']);
-                const rawActivo = findVal(['activo', 'habilitado', 'estado']);
-
-                const activo = normalizarBooleano(rawActivo);
-                const fechaFormateada = formatearFechaLlegada(rawFecha);
-                const mensaje = rawMensaje || 'Reserva tu fragancia y asegura tu precio especial de preventa.';
-
-                configPreventaCache = {
-                    fecha_llegada: rawFecha,
-                    fecha_llegada_formateada: fechaFormateada,
-                    mensaje: mensaje,
-                    activo: activo
-                };
-
-                return configPreventaCache;
             } catch (err) {
-                console.warn('[PreventaService] No se pudo cargar CONFIG_PREVENTA de Google Sheets:', err.message);
+                console.warn('[PreventaService] No se pudo cargar preorder-config desde DUNES CONTROL API:', err.message || err);
                 return {
                     fecha_llegada: '',
                     fecha_llegada_formateada: '',

@@ -154,63 +154,35 @@ const AnunciosService = (function() {
                     ? CONFIG_ANUNCIOS.timeoutMs
                     : 8000;
 
-                if (apiBase) {
-                    const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-                    const apiTimer = apiController ? setTimeout(() => apiController.abort(), timeoutMs) : null;
-                    try {
-                        const apiResp = await fetch(`${apiBase}/announcements`, {
-                            cache: 'no-store',
-                            headers: { Accept: 'application/json' },
-                            signal: apiController ? apiController.signal : undefined
-                        });
-                        if (apiTimer) clearTimeout(apiTimer);
-                        if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
-                        const payload = await apiResp.json();
-                        if (!payload || !Array.isArray(payload.data)) throw new Error('Contrato de anuncios inválido');
-                        anunciosCache = payload.data
-                            .filter(row => row && normalizarBooleano(row.activo) && limpiarValorImportado(row.texto ?? row.mensaje ?? row.anuncio))
-                            .map((row, idx) => ({
-                                activo: true,
-                                texto: limpiarValorImportado(row.texto ?? row.mensaje ?? row.anuncio),
-                                orden: normalizarNumero(row.orden, idx + 1)
-                            }))
-                            .sort((a, b) => a.orden - b.orden);
-                        return anunciosCache;
-                    } catch (apiError) {
-                        if (apiTimer) clearTimeout(apiTimer);
-                        console.warn('[AnunciosService] API DUNES CONTROL no disponible; se intentará la fuente CSV anterior:', apiError.message);
-                    }
-                }
-
-                const url = (typeof CONFIG !== 'undefined' && CONFIG.GOOGLE_SHEETS_ANUNCIOS_CSV_URL)
-                    ? CONFIG.GOOGLE_SHEETS_ANUNCIOS_CSV_URL
-                    : (typeof CONFIG_ANUNCIOS !== 'undefined' && CONFIG_ANUNCIOS.sheetsCsvUrl)
-                        ? CONFIG_ANUNCIOS.sheetsCsvUrl
-                        : '';
-
-                if (!url) {
+                if (!apiBase) {
                     anunciosCache = [];
                     return anunciosCache;
                 }
 
+                const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const apiTimer = apiController ? setTimeout(() => apiController.abort(), timeoutMs) : null;
                 try {
-                    const urlConTimestamp = url + (url.includes('?') ? '&' : '?') + 'v=' + Date.now();
-                    const response = await fetch(urlConTimestamp, { cache: "no-store", redirect: "follow" });
-
-                    if (!response.ok) {
-                        throw new Error(`Respuesta HTTP ${response.status} en Google Sheets Anuncios`);
-                    }
-
-                    const text = await response.text();
-                    if (!text || text.trim() === '' || text.trim().toLowerCase().startsWith('<!doctype html') || text.trim().toLowerCase().startsWith('<html')) {
-                        throw new Error("Respuesta de redirección HTML o vacía de Google Sheets Anuncios");
-                    }
-
-                    const resultado = procesarCSVAnuncios(text);
-                    anunciosCache = resultado;
+                    const apiResp = await fetch(`${apiBase}/announcements`, {
+                        cache: 'no-store',
+                        headers: { Accept: 'application/json' },
+                        signal: apiController ? apiController.signal : undefined
+                    });
+                    if (apiTimer) clearTimeout(apiTimer);
+                    if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
+                    const payload = await apiResp.json();
+                    if (!payload || !Array.isArray(payload.data)) throw new Error('Contrato de anuncios inválido');
+                    anunciosCache = payload.data
+                        .filter(row => row && normalizarBooleano(row.activo) && limpiarValorImportado(row.texto ?? row.mensaje ?? row.anuncio))
+                        .map((row, idx) => ({
+                            activo: true,
+                            texto: limpiarValorImportado(row.texto ?? row.mensaje ?? row.anuncio),
+                            orden: normalizarNumero(row.orden, idx + 1)
+                        }))
+                        .sort((a, b) => a.orden - b.orden);
                     return anunciosCache;
-                } catch (err) {
-                    console.warn('[AnunciosService] No se pudieron cargar anuncios desde Google Sheets:', err.message);
+                } catch (apiError) {
+                    if (apiTimer) clearTimeout(apiTimer);
+                    console.warn('[AnunciosService] API DUNES CONTROL no disponible:', apiError.message || apiError);
                     anunciosCache = [];
                     return anunciosCache;
                 }

@@ -4,7 +4,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const { CSV_SAMPLE_VALID } = require('./fixtures/cupones-fixtures.js');
+const { FIXTURE_CUPONES } = require('./fixtures/cupones-fixtures.js');
 
 globalThis.window = globalThis;
 
@@ -51,7 +51,20 @@ window.carritoModulo = {
 eval(fs.readFileSync('js/config.js', 'utf8'));
 eval(fs.readFileSync('js/cupones-service.js', 'utf8'));
 eval(fs.readFileSync('js/cupones.js', 'utf8'));
-globalThis.fetch = async () => ({ ok: true, text: async () => CSV_SAMPLE_VALID });
+globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+        data: FIXTURE_CUPONES.map(c => ({
+            codigo: c.codigo, tipo: c.tipo, valor: c.valor,
+            monto_minimo: c.montoMinimo, descuento_maximo: c.descuentoMaximo ?? null,
+            fecha_inicio: c.fechaInicio, fecha_vencimiento: c.fechaVencimiento,
+            activo: c.activo, alcance: c.alcance,
+            categorias_permitidas: (c.categoriasPermitidas || []).join('|'),
+            productos_permitidos: (c.productosPermitidos || []).join('|'),
+            descripcion: c.descripcion || '', orden: c.orden
+        }))
+    })
+});
 eval(fs.readFileSync('js/interfaz.js', 'utf8'));
 eval(fs.readFileSync('js/cupones-ui.js', 'utf8'));
 
