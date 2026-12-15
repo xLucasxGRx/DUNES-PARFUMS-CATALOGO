@@ -5677,7 +5677,10 @@
 }
 
 /* ==========================================================================
-   TAREA 03 — Vitrina Rotativa Automática de Fragancias Destacadas (1 tarjeta)
+   TAREA 03 + TAREA 06 — Vitrina Rotativa de Fragancias Destacadas (1 tarjeta)
+   Móvil (360-767px): Vertical compacta (288-300px ancho, ~355-385px alto)
+   Tablet (768-1023px): Vertical compacta equilibrada (340px ancho)
+   Laptop / Escritorio (>=1024px): Horizontal compacta (720-760px x 288-330px)
    Aislada a #destacados #productos-destacados-grid.featured-showcase
    ========================================================================== */
 #destacados #productos-destacados-grid.featured-showcase {
@@ -5686,28 +5689,31 @@
   align-items: center !important;
   justify-content: center !important;
   grid-template-columns: none !important;
-  gap: 18px !important;
+  gap: 14px !important;
   width: 100% !important;
-  max-width: 440px !important;
+  max-width: 100% !important;
   margin: 0 auto !important;
   padding: 0 !important;
 }
 
 #destacados #productos-destacados-grid.featured-showcase .featured-showcase-stage {
   width: 100% !important;
-  max-width: 340px !important;
+  max-width: 300px !important;
   margin: 0 auto !important;
   display: flex !important;
   justify-content: center !important;
 }
 
 #destacados #productos-destacados-grid.featured-showcase .product-card.featured-showcase-card {
+  position: relative !important;
   width: 100% !important;
   max-width: 100% !important;
   margin: 0 auto !important;
   display: flex !important;
   flex-direction: column !important;
   height: auto !important;
+  border-radius: 16px !important;
+  overflow: hidden !important;
   animation: none !important;
   opacity: 1 !important;
   transform: translateY(0) scale(1);
@@ -5727,36 +5733,87 @@
   transform: translateY(12px) scale(0.985) !important;
 }
 
+/* Móvil: área de imagen compacta (-28%) con margen seguro para el corazón */
 #destacados #productos-destacados-grid.featured-showcase .product-image-container {
+  position: relative !important;
   width: 100% !important;
-  height: 220px !important;
-  min-height: 220px !important;
-  max-height: 220px !important;
+  height: 158px !important;
+  min-height: 158px !important;
+  max-height: 158px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  padding: 16px !important;
+  padding: 12px 44px 10px 14px !important;
   box-sizing: border-box !important;
 }
 
 #destacados #productos-destacados-grid.featured-showcase .product-img {
   width: 100% !important;
   height: 100% !important;
-  max-height: 188px !important;
+  max-height: 136px !important;
   object-fit: contain !important;
 }
 
+#destacados #productos-destacados-grid.featured-showcase .favorite-toggle-btn {
+  top: 10px !important;
+  right: 10px !important;
+  width: 34px !important;
+  height: 34px !important;
+  z-index: 6 !important;
+}
+
 #destacados #productos-destacados-grid.featured-showcase .product-info {
-  padding: 16px 18px 18px !important;
-  gap: 6px !important;
+  padding: 12px 14px 14px !important;
+  gap: 3px !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-brand {
+  font-size: 0.7rem !important;
+  line-height: 1.2 !important;
+  margin: 0 !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-title {
+  font-size: 1.04rem !important;
+  line-height: 1.2 !important;
+  margin: 0 !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-volume {
+  font-size: 0.76rem !important;
+  line-height: 1.25 !important;
+  margin: 0 !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-stock-row {
+  margin: 2px 0 0 !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-price-row {
+  margin: 4px 0 0 !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .price-current {
+  font-size: 1.2rem !important;
+  line-height: 1.1 !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .price-old {
+  font-size: 0.78rem !important;
+  line-height: 1.1 !important;
 }
 
 #destacados #productos-destacados-grid.featured-showcase .product-card-footer {
-  margin-top: 10px !important;
+  margin-top: 8px !important;
+  padding: 0 !important;
 }
 
 #destacados #productos-destacados-grid.featured-showcase .product-card-footer .btn {
-  min-height: 44px !important;
+  min-height: 40px !important;
+  padding: 9px 14px !important;
+  font-size: 0.84rem !important;
   width: 100% !important;
 }
 
@@ -5784,35 +5841,172 @@
   background: var(--color-primary, #B68A32);
 }
 
-@media screen and (min-width: 768px) {
+/* Móvil pequeño (<= 375px): mantiene proporción sin desbordar */
+@media screen and (max-width: 375px) {
   #destacados #productos-destacados-grid.featured-showcase .featured-showcase-stage {
-    max-width: 380px !important;
+    max-width: 286px !important;
   }
 
   #destacados #productos-destacados-grid.featured-showcase .product-image-container {
-    height: 250px !important;
-    min-height: 250px !important;
-    max-height: 250px !important;
+    height: 148px !important;
+    min-height: 148px !important;
+    max-height: 148px !important;
   }
 
   #destacados #productos-destacados-grid.featured-showcase .product-img {
-    max-height: 218px !important;
+    max-height: 126px !important;
   }
 }
 
-@media screen and (min-width: 1024px) {
+/* Tablet (768px - 1023px): vertical compacta equilibrada sin saltos bruscos */
+@media screen and (min-width: 768px) and (max-width: 1023px) {
   #destacados #productos-destacados-grid.featured-showcase .featured-showcase-stage {
-    max-width: 400px !important;
+    max-width: 340px !important;
   }
 
   #destacados #productos-destacados-grid.featured-showcase .product-image-container {
-    height: 270px !important;
-    min-height: 270px !important;
-    max-height: 270px !important;
+    height: 182px !important;
+    min-height: 182px !important;
+    max-height: 182px !important;
   }
 
   #destacados #productos-destacados-grid.featured-showcase .product-img {
-    max-height: 238px !important;
+    max-height: 158px !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-info {
+    padding: 14px 18px 16px !important;
+    gap: 4px !important;
+  }
+}
+
+/* Laptop / Escritorio (>= 1024px): TARJETA HORIZONTAL COMPACTA (2 bloques) */
+@media screen and (min-width: 1024px) {
+  #destacados #productos-destacados-grid.featured-showcase {
+    max-width: 760px !important;
+    gap: 16px !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .featured-showcase-stage {
+    max-width: 730px !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-card.featured-showcase-card {
+    flex-direction: row !important;
+    align-items: stretch !important;
+    min-height: 288px !important;
+    max-height: 330px !important;
+    height: auto !important;
+    border-radius: 18px !important;
+  }
+
+  /* Bloque izquierdo (43%): fotografía completa centrada; position:static permite anclar favoritos arriba a la derecha de la tarjeta */
+  #destacados #productos-destacados-grid.featured-showcase .product-image-container {
+    position: static !important;
+    flex: 0 0 43% !important;
+    width: 43% !important;
+    height: auto !important;
+    min-height: 288px !important;
+    max-height: 330px !important;
+    padding: 22px !important;
+    border-right: 1px solid rgba(212, 175, 55, 0.14) !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-img {
+    width: 100% !important;
+    height: 100% !important;
+    max-height: 244px !important;
+    object-fit: contain !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-tag {
+    top: 14px !important;
+    left: 14px !important;
+    z-index: 5 !important;
+  }
+
+  /* Overlay "Ver Detalles" limitado exactamente al bloque izquierdo de fotografía */
+  #destacados #productos-destacados-grid.featured-showcase .product-actions-overlay {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    right: auto !important;
+    width: 43% !important;
+  }
+
+  /* Botón de favoritos en la esquina superior derecha de la tarjeta horizontal */
+  #destacados #productos-destacados-grid.featured-showcase .favorite-toggle-btn {
+    position: absolute !important;
+    top: 16px !important;
+    right: 16px !important;
+    left: auto !important;
+    width: 38px !important;
+    height: 38px !important;
+    z-index: 6 !important;
+  }
+
+  /* Bloque derecho (57%): información comercial jerarquizada */
+  #destacados #productos-destacados-grid.featured-showcase .product-info {
+    flex: 1 1 57% !important;
+    width: 57% !important;
+    justify-content: center !important;
+    align-items: flex-start !important;
+    text-align: left !important;
+    padding: 24px 28px 24px 26px !important;
+    gap: 6px !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-brand {
+    padding-right: 44px !important;
+    font-size: 0.74rem !important;
+    letter-spacing: 1.4px !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-title {
+    padding-right: 44px !important;
+    font-size: 1.42rem !important;
+    line-height: 1.18 !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-volume {
+    font-size: 0.84rem !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-stock-row {
+    margin: 4px 0 0 !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-price-row {
+    margin: 8px 0 0 !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .price-current {
+    font-size: 1.45rem !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .price-old {
+    font-size: 0.88rem !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-card-footer {
+    width: 100% !important;
+    margin-top: 14px !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-card-footer .btn {
+    width: auto !important;
+    min-width: 210px !important;
+    max-width: 260px !important;
+    min-height: 44px !important;
+    padding: 10px 24px !important;
+    font-size: 0.88rem !important;
+  }
+}
+
+@media screen and (min-width: 1440px) {
+  #destacados #productos-destacados-grid.featured-showcase .featured-showcase-stage {
+    max-width: 760px !important;
   }
 }
 
@@ -5820,5 +6014,426 @@
   #destacados #productos-destacados-grid.featured-showcase .product-card.featured-showcase-card {
     transition: none !important;
     transform: none !important;
+  }
+}
+
+/* ==========================================================================
+   TAREA 04 + TAREA 05 — Diseño Boutique y Compactación Visual de "Explora por Categorías" (#categorias)
+   Mobile First (360-430px) -> Tablet (768px) -> Escritorio (>=1024px)
+   Alcance estrictamente aislado a #categorias en index.html
+   ========================================================================== */
+#categorias {
+  padding-top: 28px !important;
+  padding-bottom: 34px !important;
+}
+
+#categorias .section-header {
+  text-align: center !important;
+  margin-bottom: 18px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+}
+
+#categorias .section-subtitle {
+  font-family: var(--font-body, 'Montserrat', sans-serif) !important;
+  font-size: 0.7rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 2.4px !important;
+  text-transform: uppercase !important;
+  color: var(--color-primary, #B68A32) !important;
+  margin-bottom: 4px !important;
+}
+
+#categorias .section-title {
+  font-family: var(--font-heading, 'Cormorant Garamond', Georgia, serif) !important;
+  font-size: clamp(1.72rem, 5.6vw, 2.45rem) !important;
+  font-weight: 700 !important;
+  line-height: 1.14 !important;
+  letter-spacing: 0.3px !important;
+  text-align: center !important;
+  margin: 0 !important;
+  position: relative !important;
+  padding-bottom: 10px !important;
+}
+
+#categorias .section-title::after {
+  content: '' !important;
+  position: absolute !important;
+  left: 50% !important;
+  bottom: 0 !important;
+  transform: translateX(-50%) !important;
+  width: 54px !important;
+  height: 2px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(90deg, rgba(182, 138, 50, 0.25), #D4AF37, rgba(182, 138, 50, 0.25)) !important;
+}
+
+/* Cuadrícula Mobile First: 2 columnas x 2 filas compactas y uniformes */
+#categorias .categories-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  width: 100% !important;
+  margin: 0 auto !important;
+}
+
+#categorias .category-card {
+  position: relative !important;
+  height: 178px !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  border: 1px solid rgba(212, 175, 55, 0.3) !important;
+  box-shadow: 0 8px 20px rgba(15, 12, 8, 0.13), 0 2px 5px rgba(15, 12, 8, 0.07) !important;
+  background-color: #12100E !important;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.35s ease,
+              border-color 0.35s ease !important;
+}
+
+#categorias .category-card:hover {
+  transform: translateY(-4px) !important;
+  border-color: rgba(212, 175, 55, 0.72) !important;
+  box-shadow: 0 14px 30px rgba(15, 12, 8, 0.2), 0 4px 10px rgba(182, 138, 50, 0.14) !important;
+}
+
+#categorias .category-img-container,
+#categorias .category-img-container picture {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  position: relative !important;
+}
+
+#categorias .category-img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  object-position: center 30% !important;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+#categorias .category-card:hover .category-img {
+  transform: scale(1.06) !important;
+}
+
+/* Degradado editorial progresivo: foto protagonista arriba, lectura nítida abajo */
+#categorias .category-overlay {
+  position: absolute !important;
+  inset: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-end !important;
+  align-items: flex-start !important;
+  gap: 7px !important;
+  padding: 11px 10px 11px !important;
+  background: linear-gradient(
+    180deg,
+    rgba(10, 9, 8, 0.06) 0%,
+    rgba(10, 9, 8, 0.24) 36%,
+    rgba(10, 9, 8, 0.82) 70%,
+    rgba(8, 7, 6, 0.95) 100%
+  ) !important;
+  box-sizing: border-box !important;
+  transition: background 0.35s ease !important;
+}
+
+#categorias .category-card:hover .category-overlay {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 9, 8, 0.04) 0%,
+    rgba(10, 9, 8, 0.28) 36%,
+    rgba(10, 9, 8, 0.85) 70%,
+    rgba(8, 7, 6, 0.97) 100%
+  ) !important;
+}
+
+#categorias .category-info {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+
+#categorias .category-name {
+  font-family: var(--font-heading, 'Cormorant Garamond', Georgia, serif) !important;
+  color: #FFFFFF !important;
+  font-size: 1.08rem !important;
+  font-weight: 700 !important;
+  line-height: 1.12 !important;
+  letter-spacing: 0.2px !important;
+  margin: 0 !important;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65) !important;
+}
+
+#categorias .category-desc {
+  font-family: var(--font-body, 'Montserrat', sans-serif) !important;
+  color: rgba(255, 250, 240, 0.92) !important;
+  font-size: 0.71rem !important;
+  font-weight: 400 !important;
+  line-height: 1.26 !important;
+  margin: 0 !important;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7) !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+}
+
+/* Botón EXPLORAR estilo boutique dorado compacto */
+#categorias .category-btn {
+  align-self: flex-start !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  min-height: 28px !important;
+  padding: 5px 10px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.28) 0%, rgba(182, 138, 50, 0.16) 100%) !important;
+  border: 1px solid rgba(235, 206, 118, 0.65) !important;
+  color: #FAF0D1 !important;
+  font-family: var(--font-body, 'Montserrat', sans-serif) !important;
+  font-size: 0.62rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 1.2px !important;
+  text-transform: uppercase !important;
+  line-height: 1 !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+  transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform 0.25s ease !important;
+}
+
+#categorias .category-btn svg {
+  width: 11px !important;
+  height: 11px !important;
+  flex-shrink: 0 !important;
+  transition: transform 0.25s ease !important;
+}
+
+#categorias .category-card:hover .category-btn,
+#categorias .category-card:focus-visible .category-btn {
+  background: linear-gradient(135deg, #E2C05A 0%, #C59B38 100%) !important;
+  color: #141210 !important;
+  border-color: #E2C05A !important;
+}
+
+#categorias .category-card:hover .category-btn svg {
+  transform: translateX(3px) !important;
+}
+
+/* Ajuste fino para móviles compactos (360px - 375px) */
+@media screen and (max-width: 375px) {
+  #categorias .categories-grid {
+    gap: 8px !important;
+  }
+
+  #categorias .category-card {
+    height: 166px !important;
+    border-radius: 13px !important;
+  }
+
+  #categorias .category-overlay {
+    padding: 10px 9px 10px !important;
+    gap: 6px !important;
+  }
+
+  #categorias .category-name {
+    font-size: 1.02rem !important;
+  }
+
+  #categorias .category-desc {
+    font-size: 0.68rem !important;
+  }
+
+  #categorias .category-btn {
+    padding: 4px 9px !important;
+    font-size: 0.6rem !important;
+    min-height: 26px !important;
+  }
+}
+
+/* Tablet (768px - 1023px): 2 columnas equilibradas y compactas */
+@media screen and (min-width: 768px) {
+  #categorias {
+    padding-top: 40px !important;
+    padding-bottom: 46px !important;
+  }
+
+  #categorias .section-header {
+    margin-bottom: 24px !important;
+  }
+
+  #categorias .categories-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 14px !important;
+    max-width: 720px !important;
+  }
+
+  #categorias .category-card {
+    height: 224px !important;
+    border-radius: 16px !important;
+  }
+
+  #categorias .category-overlay {
+    padding: 16px 16px !important;
+    gap: 10px !important;
+  }
+
+  #categorias .category-name {
+    font-size: 1.38rem !important;
+  }
+
+  #categorias .category-desc {
+    font-size: 0.82rem !important;
+  }
+
+  #categorias .category-btn {
+    min-height: 32px !important;
+    padding: 7px 14px !important;
+    font-size: 0.68rem !important;
+  }
+}
+
+/* Escritorio (>= 1024px): conserva la estructura de 4 columnas con estética boutique */
+@media screen and (min-width: 1024px) {
+  #categorias {
+    padding-top: 56px !important;
+    padding-bottom: 64px !important;
+  }
+
+  #categorias .section-header {
+    margin-bottom: 34px !important;
+  }
+
+  #categorias .categories-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 20px !important;
+    max-width: 100% !important;
+  }
+
+  #categorias .category-card {
+    height: 272px !important;
+    border-radius: 18px !important;
+  }
+
+  #categorias .category-overlay {
+    padding: 20px 18px !important;
+    gap: 12px !important;
+  }
+
+  #categorias .category-name {
+    font-size: 1.48rem !important;
+  }
+
+  #categorias .category-desc {
+    font-size: 0.84rem !important;
+    line-height: 1.36 !important;
+  }
+
+  #categorias .category-btn {
+    min-height: 34px !important;
+    padding: 7px 15px !important;
+    font-size: 0.7rem !important;
+    letter-spacing: 1.35px !important;
+  }
+}
+
+/* ==========================================================================
+   TAREA 05 — Compactación Visual de "Asesoramiento Personalizado" (#contacto)
+   Mobile First (360-430px) -> Tablet (768px) -> Escritorio (>=1024px)
+   Alcance estrictamente aislado a #contacto.cta-whatsapp-section en index.html
+   ========================================================================== */
+#contacto.cta-whatsapp-section {
+  padding-top: 32px !important;
+  padding-bottom: 36px !important;
+}
+
+#contacto.cta-whatsapp-section .container {
+  max-width: 560px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+}
+
+#contacto.cta-whatsapp-section h2 {
+  font-size: clamp(1.5rem, 5.2vw, 1.95rem) !important;
+  line-height: 1.18 !important;
+  margin-top: 0 !important;
+  margin-bottom: 10px !important;
+}
+
+#contacto.cta-whatsapp-section p {
+  max-width: 36ch !important;
+  font-size: 0.88rem !important;
+  line-height: 1.48 !important;
+  color: rgba(255, 255, 255, 0.82) !important;
+  margin: 0 auto 18px !important;
+}
+
+#contacto.cta-whatsapp-section .btn-whatsapp {
+  min-height: 42px !important;
+  padding: 10px 20px !important;
+  font-size: 0.86rem !important;
+  gap: 8px !important;
+}
+
+#contacto.cta-whatsapp-section .btn-whatsapp .whatsapp-icon-svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+@media screen and (min-width: 768px) {
+  #contacto.cta-whatsapp-section {
+    padding-top: 44px !important;
+    padding-bottom: 48px !important;
+  }
+
+  #contacto.cta-whatsapp-section .container {
+    max-width: 640px !important;
+  }
+
+  #contacto.cta-whatsapp-section h2 {
+    font-size: 2.1rem !important;
+    margin-bottom: 12px !important;
+  }
+
+  #contacto.cta-whatsapp-section p {
+    max-width: 52ch !important;
+    font-size: 0.96rem !important;
+    margin-bottom: 22px !important;
+  }
+
+  #contacto.cta-whatsapp-section .btn-whatsapp {
+    min-height: 44px !important;
+    padding: 11px 24px !important;
+    font-size: 0.92rem !important;
+  }
+}
+
+@media screen and (min-width: 1024px) {
+  #contacto.cta-whatsapp-section {
+    padding-top: 56px !important;
+    padding-bottom: 58px !important;
+  }
+
+  #contacto.cta-whatsapp-section .container {
+    max-width: 700px !important;
+  }
+
+  #contacto.cta-whatsapp-section h2 {
+    font-size: clamp(2.15rem, 3.4vw, 2.55rem) !important;
+    margin-bottom: 14px !important;
+  }
+
+  #contacto.cta-whatsapp-section p {
+    max-width: 58ch !important;
+    font-size: 1rem !important;
+    margin-bottom: 26px !important;
+  }
+
+  #contacto.cta-whatsapp-section .btn-whatsapp {
+    padding: 12px 28px !important;
+    font-size: 0.95rem !important;
   }
 }
