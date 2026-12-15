@@ -5675,3 +5675,150 @@
 #header-main #nav-menu .nav-list a.nav-link[href$="comparador.html"] {
   display: none !important;
 }
+
+/* ==========================================================================
+   TAREA 03 — Vitrina Rotativa Automática de Fragancias Destacadas (1 tarjeta)
+   Aislada a #destacados #productos-destacados-grid.featured-showcase
+   ========================================================================== */
+#destacados #productos-destacados-grid.featured-showcase {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  grid-template-columns: none !important;
+  gap: 18px !important;
+  width: 100% !important;
+  max-width: 440px !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .featured-showcase-stage {
+  width: 100% !important;
+  max-width: 340px !important;
+  margin: 0 auto !important;
+  display: flex !important;
+  justify-content: center !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-card.featured-showcase-card {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  height: auto !important;
+  animation: none !important;
+  opacity: 1 !important;
+  transform: translateY(0) scale(1);
+  transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.3s ease !important;
+  will-change: opacity, transform;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-card.featured-showcase-card.is-leaving {
+  opacity: 0 !important;
+  transform: translateY(-8px) scale(0.985) !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-card.featured-showcase-card.is-entering {
+  opacity: 0 !important;
+  transform: translateY(12px) scale(0.985) !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-image-container {
+  width: 100% !important;
+  height: 220px !important;
+  min-height: 220px !important;
+  max-height: 220px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 16px !important;
+  box-sizing: border-box !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-img {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 188px !important;
+  object-fit: contain !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-info {
+  padding: 16px 18px 18px !important;
+  gap: 6px !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-card-footer {
+  margin-top: 10px !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .product-card-footer .btn {
+  min-height: 44px !important;
+  width: 100% !important;
+}
+
+/* Indicadores discretos puramente visuales (sin controles manuales ni flechas) */
+#destacados #productos-destacados-grid.featured-showcase .featured-showcase-dots {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  margin-top: 2px !important;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .featured-showcase-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(182, 138, 50, 0.28);
+  transition: width 0.3s ease, background-color 0.3s ease;
+}
+
+#destacados #productos-destacados-grid.featured-showcase .featured-showcase-dot.is-active {
+  width: 22px;
+  background: var(--color-primary, #B68A32);
+}
+
+@media screen and (min-width: 768px) {
+  #destacados #productos-destacados-grid.featured-showcase .featured-showcase-stage {
+    max-width: 380px !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-image-container {
+    height: 250px !important;
+    min-height: 250px !important;
+    max-height: 250px !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-img {
+    max-height: 218px !important;
+  }
+}
+
+@media screen and (min-width: 1024px) {
+  #destacados #productos-destacados-grid.featured-showcase .featured-showcase-stage {
+    max-width: 400px !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-image-container {
+    height: 270px !important;
+    min-height: 270px !important;
+    max-height: 270px !important;
+  }
+
+  #destacados #productos-destacados-grid.featured-showcase .product-img {
+    max-height: 238px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #destacados #productos-destacados-grid.featured-showcase .product-card.featured-showcase-card {
+    transition: none !important;
+    transform: none !important;
+  }
+}

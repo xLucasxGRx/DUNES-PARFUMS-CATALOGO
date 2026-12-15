@@ -398,18 +398,166 @@ function parsearMonto(valor) {
 }
 
 
+// Estado de temporizadores de la vitrina rotativa de Fragancias Destacadas (evita duplicidad)
+let _destacadosRotationIntervalId = null;
+let _destacadosTransitionTimeoutId = null;
+const FEATURED_SHOWCASE_INTERVAL_MS = 5000;
+const FEATURED_SHOWCASE_TRANSITION_MS = 340;
+
+function limpiarTemporizadoresDestacadosHome() {
+    if (_destacadosRotationIntervalId !== null) {
+        clearInterval(_destacadosRotationIntervalId);
+        _destacadosRotationIntervalId = null;
+    }
+    if (_destacadosTransitionTimeoutId !== null) {
+        clearTimeout(_destacadosTransitionTimeoutId);
+        _destacadosTransitionTimeoutId = null;
+    }
+}
+
 /**
- * Carga y renderiza los productos destacados en el index.html
+ * Construye una tarjeta de producto destacado preservando intacta su estructura y lógica comercial
+ * @param {Object} prod
+ * @returns {HTMLElement}
+ */
+function crearTarjetaDestacadoHome(prod) {
+    const card = document.createElement('div');
+    card.className = 'product-card featured-showcase-card';
+
+    const esDecant = prod.categoria === 'decants';
+    const estaAgotado = esDecant
+        ? (!prod.disponible || prod.mililitrosDisponibles < 3)
+        : (!prod.disponible || prod.stock <= 0);
+
+    if (estaAgotado) {
+        card.classList.add('out-of-stock', 'is-soldout');
+    }
+
+    // Construir etiquetas
+    let tagHtml = '';
+    if (!esDecant && prod.oferta && prod.disponible && prod.stock > 0) {
+        let promoText = 'OFERTA';
+        if (typeof prod.precio === 'number' && prod.precio > 0 && (typeof prod.precio_oferta === 'number' || typeof prod.precioOferta === 'number')) {
+            const precioOfertaVal = prod.precio_oferta ?? prod.precioOferta;
+            if (prod.precio > precioOfertaVal) {
+                const pct = Math.round(((prod.precio - precioOfertaVal) / prod.precio) * 100);
+                if (pct > 0) {
+                    promoText = `OFERTA • ${pct}% OFF`;
+                }
+            }
+        }
+        tagHtml = `<span class="product-tag promo-tag">${promoText}</span>`;
+    } else if (estaAgotado) {
+        tagHtml = `<span class="product-tag out-tag">Agotado</span>`;
+    }
+
+    // Precios
+    const tieneOferta = !esDecant && prod.oferta === true && (typeof prod.precio_oferta === 'number' || typeof prod.precioOferta === 'number');
+    const precioOfertaVal = tieneOferta ? (prod.precio_oferta ?? prod.precioOferta) : null;
+    const precioRefRaw = prod.precio_referencia ?? prod.precioReferencia;
+    const precioRefVal = (!esDecant && typeof precioRefRaw === 'number' && precioRefRaw > (prod.precio || 0)) ? precioRefRaw : null;
+    const precioActual = esDecant ? 'Desde S/ 15.00' : formatearMoneda(tieneOferta ? precioOfertaVal : prod.precio);
+    const precioAnteriorHtml = (tieneOferta && typeof prod.precio === 'number')
+        ? `<span class="price-old">${formatearMoneda(prod.precio)}</span>`
+        : (precioRefVal !== null ? `<span class="price-old">${formatearMoneda(precioRefVal)}</span>` : '');
+
+    // Formatear presentación
+    const presentacionFormateada = esDecant ? prod.presentacion : `Sellado / ${prod.presentacion}`;
+
+    // Estado disponible y stock
+    const stockHtml = esDecant
+        ? (prod.disponible && prod.mililitrosDisponibles >= 3
+            ? `<span class="product-stock-status">Disponible (${prod.mililitrosDisponibles} ml)</span>`
+            : `<span class="product-stock-status out">Agotado</span>`)
+        : (prod.disponible && prod.stock > 0
+            ? `<span class="product-stock-status">Disponible (${prod.stock} unid.)</span>`
+            : `<span class="product-stock-status out">Agotado</span>`);
+
+    // Botón de acción principal
+    let actionBtnHtml = '';
+    if (esDecant) {
+        if (!estaAgotado) {
+            actionBtnHtml = `
+                <a href="producto.html?id=${prod.id}" class="btn btn-primary btn-select-option">
+                    Seleccionar Presentación
+                </a>
+            `;
+        } else {
+            actionBtnHtml = `
+                <button class="btn btn-secondary btn-query-wa" data-id="${prod.id}" data-nombre="${prod.nombre}" data-marca="${prod.marca}">
+                    <svg class="icon-whatsapp whatsapp-icon-svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.572-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg> Consultar
+                </button>
+            `;
+        }
+    } else if (!estaAgotado) {
+        actionBtnHtml = `
+            <button class="btn btn-primary btn-add-cart" data-id="${prod.id}" data-nombre="${prod.nombre}">
+                <svg class="btn-icon-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg> Agregar
+            </button>
+        `;
+    } else {
+        actionBtnHtml = `
+            <button class="btn btn-secondary btn-query-wa" data-id="${prod.id}" data-nombre="${prod.nombre}" data-marca="${prod.marca}">
+                <svg class="icon-whatsapp whatsapp-icon-svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.572-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg> Consultar
+            </button>
+        `;
+    }
+
+    const esFav = (typeof window !== 'undefined' && window.FavoritosService) ? window.FavoritosService.esFavorito(prod.id) : false;
+    const favBtnHtml = `
+        <button type="button" class="favorite-toggle-btn ${esFav ? 'is-active' : ''}" data-id="${prod.id}" data-nombre="${prod.nombre}" aria-label="${esFav ? 'Quitar ' + prod.nombre + ' de favoritos' : 'Agregar ' + prod.nombre + ' a favoritos'}" aria-pressed="${esFav ? 'true' : 'false'}">
+            <svg class="favorite-icon-svg" width="18" height="18" viewBox="0 0 24 24" fill="${esFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>
+            </svg>
+        </button>
+    `;
+
+    card.innerHTML = `
+        <div class="product-image-container">
+            ${tagHtml}
+            ${favBtnHtml}
+            <img src="${typeof resolverImagen === 'function' ? resolverImagen(prod.imagen) : prod.imagen}" alt="${prod.nombre} - ${prod.marca}" class="product-img" loading="eager" onerror="this.onerror=null; this.src='img/logo/logohorizontaldunesparfums.png';">
+            <div class="product-actions-overlay">
+                <a href="producto.html?id=${prod.id}" class="btn btn-light-glass btn-view-details">Ver Detalles</a>
+            </div>
+        </div>
+        <div class="product-info">
+            <span class="product-brand">${prod.marca}</span>
+            <h3 class="product-title">${prod.nombre}</h3>
+            <span class="product-volume">${presentacionFormateada}</span>
+            <div class="product-stock-row">
+                ${stockHtml}
+            </div>
+            <div class="product-price-row">
+                <div class="prices">
+                    ${precioAnteriorHtml}
+                    <span class="price-current">${precioActual}</span>
+                </div>
+            </div>
+            <div class="product-card-footer">
+                ${actionBtnHtml}
+            </div>
+        </div>
+    `;
+
+    return card;
+}
+
+/**
+ * Carga y renderiza la vitrina rotativa de productos destacados en index.html
+ * Muestra un solo perfume a la vez con rotación automática elegante (sin flechas).
  */
 async function cargarProductosDestacadosHome() {
     const grid = document.getElementById('productos-destacados-grid');
     const section = document.getElementById('destacados');
     if (!grid) return; // No estamos en index.html o no existe el contenedor
 
+    limpiarTemporizadoresDestacadosHome();
+    grid.classList.add('featured-showcase');
     grid.innerHTML = '<div class="loading-spinner">Cargando fragancias exclusivas...</div>';
 
     try {
-        // Obtener los productos destacados del módulo
+        // Obtener los productos destacados del módulo oficial
         const destacados = await window.productosModulo.obtenerProductosDestacados();
 
         if (!destacados || destacados.length === 0) {
@@ -419,135 +567,89 @@ async function cargarProductosDestacadosHome() {
         }
 
         if (section) section.style.display = 'block';
-        grid.innerHTML = ''; // Limpiar spinner
+        grid.innerHTML = '';
 
-    destacados.forEach(prod => {
-        const card = document.createElement('div');
-        card.className = 'product-card';
+        const stage = document.createElement('div');
+        stage.className = 'featured-showcase-stage';
+        grid.appendChild(stage);
 
-        const esDecant = prod.categoria === 'decants';
-        const estaAgotado = esDecant
-            ? (!prod.disponible || prod.mililitrosDisponibles < 3)
-            : (!prod.disponible || prod.stock <= 0);
-
-        if (estaAgotado) {
-            card.classList.add('out-of-stock', 'is-soldout');
+        let dotsContainer = null;
+        if (destacados.length > 1) {
+            dotsContainer = document.createElement('div');
+            dotsContainer.className = 'featured-showcase-dots';
+            dotsContainer.setAttribute('aria-hidden', 'true');
+            destacados.forEach((_, idx) => {
+                const dot = document.createElement('span');
+                dot.className = idx === 0 ? 'featured-showcase-dot is-active' : 'featured-showcase-dot';
+                dotsContainer.appendChild(dot);
+            });
+            grid.appendChild(dotsContainer);
         }
 
-        // Construir etiquetas
-        let tagHtml = '';
-        if (!esDecant && prod.oferta && prod.disponible && prod.stock > 0) {
-            let promoText = 'OFERTA';
-            if (typeof prod.precio === 'number' && prod.precio > 0 && (typeof prod.precio_oferta === 'number' || typeof prod.precioOferta === 'number')) {
-                const precioOfertaVal = prod.precio_oferta ?? prod.precioOferta;
-                if (prod.precio > precioOfertaVal) {
-                    const pct = Math.round(((prod.precio - precioOfertaVal) / prod.precio) * 100);
-                    if (pct > 0) {
-                        promoText = `OFERTA • ${pct}% OFF`;
-                    }
+        let indiceActual = 0;
+        let enTransicion = false;
+
+        function actualizarIndicadores(idxActivo) {
+            if (!dotsContainer) return;
+            const dots = dotsContainer.querySelectorAll('.featured-showcase-dot');
+            dots.forEach((dot, i) => {
+                dot.classList.toggle('is-active', i === idxActivo);
+            });
+        }
+
+        function renderizarDestacadoActual(conAnimacionEntrada) {
+            const prod = destacados[indiceActual];
+            if (!prod) return;
+
+            const card = crearTarjetaDestacadoHome(prod);
+            if (conAnimacionEntrada) {
+                card.classList.add('is-entering');
+            }
+
+            stage.innerHTML = '';
+            stage.appendChild(card);
+            vincularEventosProductosGrid(stage);
+            actualizarIndicadores(indiceActual);
+
+            if (conAnimacionEntrada) {
+                if (typeof requestAnimationFrame === 'function') {
+                    requestAnimationFrame(() => {
+                        requestAnimationFrame(() => {
+                            card.classList.remove('is-entering');
+                        });
+                    });
+                } else {
+                    card.classList.remove('is-entering');
                 }
             }
-            tagHtml = `<span class="product-tag promo-tag">${promoText}</span>`;
-        } else if (estaAgotado) {
-            tagHtml = `<span class="product-tag out-tag">Agotado</span>`;
         }
 
-        // Precios
-        const tieneOferta = !esDecant && prod.oferta === true && (typeof prod.precio_oferta === 'number' || typeof prod.precioOferta === 'number');
-        const precioOfertaVal = tieneOferta ? (prod.precio_oferta ?? prod.precioOferta) : null;
-        const precioRefRaw = prod.precio_referencia ?? prod.precioReferencia;
-        const precioRefVal = (!esDecant && typeof precioRefRaw === 'number' && precioRefRaw > (prod.precio || 0)) ? precioRefRaw : null;
-        const precioActual = esDecant ? 'Desde S/ 15.00' : formatearMoneda(tieneOferta ? precioOfertaVal : prod.precio);
-        const precioAnteriorHtml = (tieneOferta && typeof prod.precio === 'number')
-            ? `<span class="price-old">${formatearMoneda(prod.precio)}</span>`
-            : (precioRefVal !== null ? `<span class="price-old">${formatearMoneda(precioRefVal)}</span>` : '');
+        // Mostrar inicialmente el primer producto destacado
+        renderizarDestacadoActual(false);
 
-        // Formatear presentación
-        const presentacionFormateada = esDecant ? prod.presentacion : `Sellado / ${prod.presentacion}`;
+        // Iniciar rotación automática únicamente si hay más de 1 producto destacado
+        if (destacados.length > 1) {
+            _destacadosRotationIntervalId = setInterval(() => {
+                if (enTransicion) return;
+                if (typeof document !== 'undefined' && document.hidden) return;
 
-        // Estado disponible y stock
-        const stockHtml = esDecant
-            ? (prod.disponible && prod.mililitrosDisponibles >= 3
-                ? `<span class="product-stock-status">Disponible (${prod.mililitrosDisponibles} ml)</span>`
-                : `<span class="product-stock-status out">Agotado</span>`)
-            : (prod.disponible && prod.stock > 0
-                ? `<span class="product-stock-status">Disponible (${prod.stock} unid.)</span>`
-                : `<span class="product-stock-status out">Agotado</span>`);
+                enTransicion = true;
+                const tarjetaActual = stage.querySelector('.featured-showcase-card');
+                if (tarjetaActual) {
+                    tarjetaActual.classList.add('is-leaving');
+                }
 
-        // Botón de acción principal
-        let actionBtnHtml = '';
-        if (esDecant) {
-            if (!estaAgotado) {
-                actionBtnHtml = `
-                    <a href="producto.html?id=${prod.id}" class="btn btn-primary btn-select-option">
-                        Seleccionar Presentación
-                    </a>
-                `;
-            } else {
-                actionBtnHtml = `
-                    <button class="btn btn-secondary btn-query-wa" data-id="${prod.id}" data-nombre="${prod.nombre}" data-marca="${prod.marca}">
-                        <svg class="icon-whatsapp whatsapp-icon-svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.572-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg> Consultar
-                    </button>
-                `;
-            }
-        } else if (!estaAgotado) {
-            actionBtnHtml = `
-                <button class="btn btn-primary btn-add-cart" data-id="${prod.id}" data-nombre="${prod.nombre}">
-                    <svg class="btn-icon-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg> Agregar
-                </button>
-            `;
-        } else {
-            actionBtnHtml = `
-                <button class="btn btn-secondary btn-query-wa" data-id="${prod.id}" data-nombre="${prod.nombre}" data-marca="${prod.marca}">
-                    <svg class="icon-whatsapp whatsapp-icon-svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.572-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg> Consultar
-                </button>
-            `;
+                _destacadosTransitionTimeoutId = setTimeout(() => {
+                    _destacadosTransitionTimeoutId = null;
+                    indiceActual = (indiceActual + 1) % destacados.length;
+                    renderizarDestacadoActual(true);
+                    enTransicion = false;
+                }, FEATURED_SHOWCASE_TRANSITION_MS);
+            }, FEATURED_SHOWCASE_INTERVAL_MS);
         }
-
-        const esFav = (typeof window !== 'undefined' && window.FavoritosService) ? window.FavoritosService.esFavorito(prod.id) : false;
-        const favBtnHtml = `
-            <button type="button" class="favorite-toggle-btn ${esFav ? 'is-active' : ''}" data-id="${prod.id}" data-nombre="${prod.nombre}" aria-label="${esFav ? 'Quitar ' + prod.nombre + ' de favoritos' : 'Agregar ' + prod.nombre + ' a favoritos'}" aria-pressed="${esFav ? 'true' : 'false'}">
-                <svg class="favorite-icon-svg" width="18" height="18" viewBox="0 0 24 24" fill="${esFav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>
-                </svg>
-            </button>
-        `;
-
-        card.innerHTML = `
-            <div class="product-image-container">
-                ${tagHtml}
-                ${favBtnHtml}
-                <img src="${typeof resolverImagen === 'function' ? resolverImagen(prod.imagen) : prod.imagen}" alt="${prod.nombre} - ${prod.marca}" class="product-img" loading="lazy" onerror="this.onerror=null; this.src='img/logo/logohorizontaldunesparfums.png';">
-                <div class="product-actions-overlay">
-                    <a href="producto.html?id=${prod.id}" class="btn btn-light-glass btn-view-details">Ver Detalles</a>
-                </div>
-            </div>
-            <div class="product-info">
-                <span class="product-brand">${prod.marca}</span>
-                <h3 class="product-title">${prod.nombre}</h3>
-                <span class="product-volume">${presentacionFormateada}</span>
-                <div class="product-stock-row">
-                    ${stockHtml}
-                </div>
-                <div class="product-price-row">
-                    <div class="prices">
-                        ${precioAnteriorHtml}
-                        <span class="price-current">${precioActual}</span>
-                    </div>
-                </div>
-                <div class="product-card-footer">
-                    ${actionBtnHtml}
-                </div>
-            </div>
-        `;
-
-        grid.appendChild(card);
-    });
-
-    // Asignar eventos a los botones recién creados
-    vincularEventosProductosGrid(grid);
     } catch (err) {
         console.error('Error al cargar fragancias destacadas:', err);
+        limpiarTemporizadoresDestacadosHome();
         if (section) section.style.display = 'none';
         grid.innerHTML = '';
     }
