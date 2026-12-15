@@ -5667,3 +5667,11 @@
     line-height: 1 !important;
   }
 }
+
+/* CORRECCIÓN TAREA 01 — Ocultar visualmente OFERTAS y COMPARAR PERFUMES en la navegación de todo el sitio (escritorio, tablet y móvil) */
+#header-main #nav-menu .nav-list .nav-item:has(> a.nav-link[href$="index.html#ofertas"]),
+#header-main #nav-menu .nav-list .nav-item:has(> a.nav-link[href$="comparador.html"]),
+#header-main #nav-menu .nav-list a.nav-link[href$="index.html#ofertas"],
+#header-main #nav-menu .nav-list a.nav-link[href$="comparador.html"] {
+  display: none !important;
+}
