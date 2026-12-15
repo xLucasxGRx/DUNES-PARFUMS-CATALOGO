@@ -94,9 +94,21 @@ async function agregarAlCarrito(idProducto, cantidadAAgregar = 1, tamanoMl = nul
         const catNorm = (product.categoria || '').toLowerCase();
         const esDecant = formNorm.includes('decant') || catNorm.includes('decant') || tamanoMl !== null;
 
-        // Clave única en carrito
+        // Clave única en carrito (preservando compatibilidad con ítems guardados con IDs legados)
         const key = idProducto + (esDecant ? `-${tamanoMl}` : '');
-        const itemExistente = carrito.find(item => item.id === key);
+        const coincideProd = (window.productosModulo && typeof window.productosModulo.coincideIdProducto === 'function')
+            ? window.productosModulo.coincideIdProducto
+            : ((prod, idRef) => String(prod.id ?? '').trim() === String(idRef ?? '').trim());
+        const itemExistente = carrito.find(item => {
+            if (String(item.id) === String(key)) return true;
+            if (!esDecant && !item.tamanoMl) {
+                return coincideProd(product, item.idProducto ?? item.id);
+            }
+            if (esDecant && Number(item.tamanoMl) === Number(tamanoMl)) {
+                return coincideProd(product, item.idProducto ?? item.id);
+            }
+            return false;
+        });
         const qtyInCart = itemExistente ? itemExistente.cantidad : 0;
         const nuevaCantidadPropuesta = qtyInCart + cantidadAAgregar;
 

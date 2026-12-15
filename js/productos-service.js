@@ -237,216 +237,213 @@ const ProductosService = (function() {
 
     let _cacheRespuestaProductos = null;
     let _promesaCargaProductosEnProgreso = null;
-    let _lastLoadedUrl = null;
+    let _lastLoadedCacheKey = null;
 
     function limpiarCacheMemoria() {
         _cacheRespuestaProductos = null;
         _promesaCargaProductosEnProgreso = null;
-        _lastLoadedUrl = null;
+        _lastLoadedCacheKey = null;
+    }
+
+    function obtenerApiBaseUrl() {
+        const rawFromConfig = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL)
+            ? String(CONFIG.DUNES_CATALOG_API_BASE_URL)
+            : '';
+        const rawFromWindow = (!rawFromConfig && typeof window !== 'undefined' && window.DUNES_CATALOG_API_BASE_URL)
+            ? String(window.DUNES_CATALOG_API_BASE_URL)
+            : '';
+        return (rawFromConfig || rawFromWindow).trim().replace(/\/+$/, '');
+    }
+
+    function normalizarCategoriaApi(rawCategoria, rawTipo) {
+        const catStr = limpiarValorImportado(rawCategoria)
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "");
+
+        if (catStr.includes('arabe')) return 'arabe';
+        if (catStr.includes('disenador') || catStr.includes('dise')) return 'disenador';
+        if (catStr.includes('nicho')) return 'nicho';
+        if (catStr.includes('decant')) return 'decants';
+
+        if (rawTipo) {
+            const tipoStr = limpiarValorImportado(rawTipo)
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "");
+            if (tipoStr.includes('arabe')) return 'arabe';
+            if (tipoStr.includes('disenador') || tipoStr.includes('dise')) return 'disenador';
+            if (tipoStr.includes('nicho')) return 'nicho';
+        }
+
+        return 'arabe';
+    }
+
+    function normalizarProductoApi(p) {
+        if (!p || typeof p !== 'object') return null;
+
+        const idStr = p.id !== undefined && p.id !== null ? String(p.id).trim() : '';
+        const nombre = p.nombre ? limpiarValorImportado(p.nombre) : '';
+        const marca = p.marca ? limpiarValorImportado(p.marca) : '';
+        const imagen = resolverImagen(p.imagen, '');
+        const visible = parseBoolean(p.visible);
+
+        // Regla estricta de publicación: productos ocultos o no publicados nunca se muestran
+        if (!idStr || !nombre || !marca || !imagen || visible !== true) {
+            return null;
+        }
+
+        const formatoRaw = limpiarValorImportado(p.formato)
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "");
+        const categoriaDetectada = normalizarCategoriaApi(p.categoria, p.tipo);
+        const esDecant = formatoRaw.includes('decant') || categoriaDetectada === 'decants';
+        const categoriaNormalizada = categoriaDetectada === 'decants' ? 'arabe' : categoriaDetectada;
+
+        const precio = normalizarNumero(p.precio, null);
+        if (precio === null || precio <= 0) {
+            return null;
+        }
+
+        const precioOfertaRaw = normalizarNumero(p.precio_oferta ?? p.precioOferta, null);
+        const precioOfertaVal = (precioOfertaRaw !== null && precioOfertaRaw > 0) ? precioOfertaRaw : null;
+        const ofertaFlag = parseBoolean(p.oferta);
+        const ofertaValida = esDecant
+            ? ofertaFlag
+            : (ofertaFlag && precioOfertaVal !== null && precioOfertaVal < precio);
+
+        const precioReferenciaRaw = normalizarNumero(p.precio_referencia ?? p.precioReferencia, null);
+        const precioReferenciaVal = (!esDecant && precioReferenciaRaw !== null && precioReferenciaRaw > precio)
+            ? precioReferenciaRaw
+            : null;
+
+        const baseProd = {
+            ...p,
+            id: idStr,
+            nombre: nombre,
+            marca: marca,
+            tipo: getTipoFromCategoria(categoriaNormalizada),
+            categoria: categoriaNormalizada,
+            formato: esDecant ? 'decant' : 'sellado',
+            genero: normalizarGenero(p.genero),
+            visible: true,
+            imagen: imagen,
+            imagen_notas: normalizarImagenNotas(p.imagen_notas ?? p.imagenNotas),
+            descripcion: p.descripcion ? limpiarValorImportado(p.descripcion) : '',
+            destacado: parseBoolean(p.destacado),
+            oferta: ofertaValida,
+            precio: precio,
+            precio_referencia: precioReferenciaVal,
+            precioReferencia: precioReferenciaVal,
+            precio_oferta: precioOfertaVal,
+            precioOferta: precioOfertaVal,
+            ocasion: p.ocasion ? limpiarValorImportado(p.ocasion) : '',
+            orden: normalizarNumero(p.orden, null)
+        };
+
+        if (esDecant) {
+            // Fase 5: Nunca calcular ni asumir mililitros disponibles por suposición.
+            // Solo usar saldo explícito enviado por la API; si falta o es < 3ml, marcar no disponible.
+            const mlRaw = p.mililitrosDisponibles ?? p.mililitros_disponibles;
+            const mlVal = normalizarNumero(mlRaw, null);
+            const mlDisponibles = (mlVal !== null && mlVal >= 0) ? mlVal : 0;
+
+            let presentaciones = [];
+            if (Array.isArray(p.presentaciones)) {
+                presentaciones = p.presentaciones
+                    .filter(pr => pr && normalizarNumero(pr.ml, 0) > 0 && normalizarNumero(pr.precio, 0) > 0)
+                    .map(pr => ({
+                        ml: normalizarNumero(pr.ml, 0),
+                        nombre: pr.nombre ? limpiarValorImportado(pr.nombre) : `Decant ${normalizarNumero(pr.ml, 0)} ml`,
+                        precio: normalizarNumero(pr.precio, 0),
+                        disponible: parseBoolean(pr.disponible ?? true) && mlDisponibles >= normalizarNumero(pr.ml, 0)
+                    }));
+            } else {
+                const p3 = normalizarNumero(p.precio_3ml ?? p.precio3ml, null);
+                const p5 = normalizarNumero(p.precio_5ml ?? p.precio5ml, null);
+                const p10 = normalizarNumero(p.precio_10ml ?? p.precio10ml, null);
+                if (p3 !== null && p3 > 0) presentaciones.push({ ml: 3, nombre: "Decant 3 ml", precio: p3, disponible: mlDisponibles >= 3 });
+                if (p5 !== null && p5 > 0) presentaciones.push({ ml: 5, nombre: "Decant 5 ml", precio: p5, disponible: mlDisponibles >= 5 });
+                if (p10 !== null && p10 > 0) presentaciones.push({ ml: 10, nombre: "Decant 10 ml", precio: p10, disponible: mlDisponibles >= 10 });
+            }
+
+            baseProd.mililitrosDisponibles = mlDisponibles;
+            baseProd.mililitros_disponibles = mlDisponibles;
+            baseProd.presentaciones = presentaciones;
+            baseProd.presentacion = p.presentacion ? limpiarValorImportado(p.presentacion) : "Decants";
+            baseProd.disponible = parseBoolean(p.disponible) && mlDisponibles >= 3 && presentaciones.length > 0;
+        } else {
+            const stock = Math.max(0, Math.floor(normalizarNumero(p.stock, 0)));
+            baseProd.stock = stock;
+            baseProd.presentacion = p.presentacion ? limpiarValorImportado(p.presentacion) : '';
+            baseProd.disponible = parseBoolean(p.disponible) && stock > 0;
+        }
+
+        return baseProd;
     }
 
     async function _ejecutarCargaProductosInterna() {
-        if (typeof CONFIG === 'undefined' || !CONFIG.GOOGLE_SHEETS_CSV_URL) {
-            return await cargarDesdeRespaldo(new Error("CONFIG.GOOGLE_SHEETS_CSV_URL no está configurado"));
+        const apiBase = obtenerApiBaseUrl();
+        if (!apiBase) {
+            throw new Error("DUNES CONTROL API no está configurada.");
         }
 
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 8000) : null;
+
         try {
-            // Evitar caché HTTP del navegador usando timestamp en la URL del primer fetch
-            const urlConTimestamp = CONFIG.GOOGLE_SHEETS_CSV_URL + (CONFIG.GOOGLE_SHEETS_CSV_URL.includes('?') ? '&' : '?') + 'v=' + Date.now();
-            const response = await fetch(urlConTimestamp, { cache: "no-store" });
-            
-            if (!response.ok) {
-                throw new Error(`Respuesta HTTP con error: ${response.status} ${response.statusText}`);
+            const apiResponse = await fetch(`${apiBase}/products`, {
+                cache: "no-store",
+                headers: { "Accept": "application/json" },
+                signal: controller ? controller.signal : undefined
+            });
+            if (timeoutId) clearTimeout(timeoutId);
+            if (!apiResponse.ok) {
+                throw new Error(`DUNES CONTROL API respondió HTTP ${apiResponse.status}`);
+            }
+            const apiPayload = await apiResponse.json();
+            if (!apiPayload || !Array.isArray(apiPayload.data)) {
+                throw new Error("La API de DUNES CONTROL devolvió un contrato inválido.");
             }
 
-            const text = await response.text();
-            if (!text || text.trim() === '' || text.trim().toLowerCase().startsWith('<!doctype html') || text.trim().toLowerCase().startsWith('<html')) {
-                throw new Error("Formato de respuesta inválido o vacío de Google Sheets (posiblemente HTML de error).");
+            const idsVistosApi = new Set();
+            const apiProducts = [];
+            for (const rawProd of apiPayload.data) {
+                const normalizado = normalizarProductoApi(rawProd);
+                if (!normalizado) continue;
+                if (idsVistosApi.has(normalizado.id)) continue;
+                idsVistosApi.add(normalizado.id);
+                apiProducts.push(normalizado);
             }
 
-            const rows = parseCSV(text);
-            if (rows.length < 2) {
-                throw new Error("El CSV de Google Sheets no contiene datos suficientes.");
-            }
+            const esDecantItem = (p) => String(p?.formato || '').toLowerCase().includes('decant')
+                || String(p?.categoria || '').toLowerCase().includes('decant');
 
-            const headers = rows[0].map(normalizarCabecera);
-            const requiredHeaders = ['id', 'nombre', 'marca', 'categoria', 'formato', 'imagen', 'visible'];
-            const hasRequiredHeaders = requiredHeaders.every(req => headers.includes(req));
-            if (!hasRequiredHeaders) {
-                throw new Error(`El CSV no contiene los encabezados mínimos requeridos (${requiredHeaders.join(', ')}).`);
-            }
-
-            const listado = [];
-            const idsVistos = new Set();
-            const filasTotales = rows.length - 1;
-            let filasDescartadas = 0;
-
-            for (let i = 1; i < rows.length; i++) {
-                const row = rows[i];
-                if (row.length === 0 || (row.length === 1 && row[0] === '')) {
-                    filasDescartadas++;
-                    continue; // Ignorar filas vacías al final o intermedias
-                }
-
-                try {
-                    const rawObj = {};
-                    headers.forEach((header, index) => {
-                        rawObj[header] = row[index] !== undefined ? row[index] : "";
-                    });
-
-                    // Validaciones básicas de campos mínimos
-                    const idStr = rawObj.id ? String(rawObj.id).trim() : "";
-                    if (!idStr) {
-                        console.warn(`[ProductosService] Fila ${i + 1} descartada: ID de producto vacío.`);
-                        filasDescartadas++;
-                        continue;
-                    }
-
-                    if (idsVistos.has(idStr)) {
-                        console.warn(`[ProductosService] Fila ${i + 1} descartada: ID duplicado (${idStr}).`);
-                        filasDescartadas++;
-                        continue;
-                    }
-
-                    const nombre = rawObj.nombre ? rawObj.nombre.trim() : "";
-                    const marca = rawObj.marca ? rawObj.marca.trim() : "";
-                    const imagen = rawObj.imagen ? rawObj.imagen.trim() : "";
-                    const visible = parseBoolean(rawObj.visible);
-
-                    if (!nombre || !marca || !imagen || visible === false) {
-                        console.warn(`[ProductosService] Fila ${i + 1} descartada (ID ${idStr}): Datos requeridos vacíos o visible=false.`);
-                        filasDescartadas++;
-                        continue;
-                    }
-
-                    // Validar categoría y formato con normalización NFD insensibles a tildes/mayúsculas
-                    const rawCatLimpio = limpiarValorImportado(rawObj.categoria)
-                        .toLowerCase()
-                        .normalize("NFD")
-                        .replace(/[\u0300-\u036f]/g, "");
-                    const rawFormLimpio = limpiarValorImportado(rawObj.formato)
-                        .toLowerCase()
-                        .normalize("NFD")
-                        .replace(/[\u0300-\u036f]/g, "");
-
-                    let categoriaOriginal = 'arabe';
-                    if (rawCatLimpio.includes('arabe')) categoriaOriginal = 'arabe';
-                    else if (rawCatLimpio.includes('disenador') || rawCatLimpio.includes('dise')) categoriaOriginal = 'disenador';
-                    else if (rawCatLimpio.includes('nicho')) categoriaOriginal = 'nicho';
-                    else if (rawCatLimpio === 'decants') categoriaOriginal = 'decants';
-
-                    const esDecant = rawFormLimpio.includes('decant') || rawCatLimpio.includes('decant');
-
-                    // Normalización de objeto producto
-                    const prod = {
-                        id: idStr,
-                        nombre: nombre,
-                        marca: marca,
-                        tipo: getTipoFromCategoria(categoriaOriginal),
-                        categoria: categoriaOriginal === 'decants' ? 'arabe' : categoriaOriginal,
-                        formato: esDecant ? 'decant' : 'sellado',
-                        genero: normalizarGenero(rawObj.genero),
-                        disponible: parseBoolean(rawObj.disponible),
-                        visible: visible,
-                        imagen: imagen,
-                        imagen_notas: normalizarImagenNotas(rawObj.imagen_notas),
-                        descripcion: rawObj.descripcion ? limpiarValorImportado(rawObj.descripcion) : '',
-                        destacado: parseBoolean(rawObj.destacado),
-                        oferta: parseBoolean(rawObj.oferta),
-                        precio_oferta: parseNumber(rawObj.precio_oferta),
-                        precioOferta: parseNumber(rawObj.precio_oferta),
-                        ocasion: rawObj.ocasion ? limpiarValorImportado(rawObj.ocasion) : '',
-                        orden: parseNumber(rawObj.orden)
-                    };
-
-                    if (esDecant) {
-                        // Cargar presentaciones de decant (3ml, 5ml, 10ml)
-                        const presentaciones = [];
-                        const p3 = parseNumber(rawObj.precio_3ml ?? rawObj.precio3ml);
-                        if (p3 !== null && p3 > 0) {
-                            presentaciones.push({ ml: 3, nombre: "Decant 3 ml", precio: p3, disponible: true });
-                        }
-                        const p5 = parseNumber(rawObj.precio_5ml ?? rawObj.precio5ml);
-                        if (p5 !== null && p5 > 0) {
-                            presentaciones.push({ ml: 5, nombre: "Decant 5 ml", precio: p5, disponible: true });
-                        }
-                        const p10 = parseNumber(rawObj.precio_10ml ?? rawObj.precio10ml);
-                        if (p10 !== null && p10 > 0) {
-                            presentaciones.push({ ml: 10, nombre: "Decant 10 ml", precio: p10, disponible: true });
-                        }
-
-                        if (presentaciones.length === 0) {
-                            console.warn(`[ProductosService] Fila ${i + 1} descartada (ID ${idStr}): Decant sin precios válidos.`);
-                            filasDescartadas++;
-                            continue;
-                        }
-
-                        prod.presentacion = rawObj.presentacion ? rawObj.presentacion.trim() : "Decants de 3, 5 y 10 ml";
-                        prod.formato = "decant";
-                        prod.presentaciones = presentaciones;
-                        prod.mililitrosDisponibles = parseNumber(rawObj.mililitros_disponibles ?? rawObj.mililitrosDisponibles) ?? 0;
-                        prod.precio_3ml = p3;
-                        prod.precio_5ml = p5;
-                        prod.precio_10ml = p10;
-
-                        const basePrecio = parseNumber(rawObj.precio);
-                        if (basePrecio !== null && basePrecio > 0) {
-                            prod.precio = basePrecio;
-                        } else {
-                            const preciosValidos = presentaciones.map(pr => pr.precio).filter(p => typeof p === 'number' && p > 0);
-                            prod.precio = preciosValidos.length > 0 ? Math.min(...preciosValidos) : 15;
-                        }
-                    } else {
-                        // Validar sellado
-                        const precio = parseNumber(rawObj.precio);
-                        const stock = parseNumber(rawObj.stock);
-                        const presentacion = rawObj.presentacion ? rawObj.presentacion.trim() : "";
-
-                        if (precio === null || precio <= 0 || stock === null || stock < 0 || !presentacion) {
-                            console.warn(`[ProductosService] Fila ${i + 1} descartada (ID ${idStr}): Datos inválidos de precio (${precio}), stock (${stock}) o presentación (${presentacion}).`);
-                            filasDescartadas++;
-                            continue;
-                        }
-
-                        prod.precio = precio;
-                        prod.stock = stock;
-                        prod.presentacion = presentacion;
-                        prod.formato = "sellado";
-                    }
-
-                    idsVistos.add(idStr);
-                    listado.push(prod);
-                } catch (errFila) {
-                    console.warn(`[ProductosService] Fila ${i + 1} descartada por excepción inesperada:`, errFila.message);
-                    filasDescartadas++;
-                }
-            }
-
-            if (listado.length === 0) {
-                throw new Error("No se encontraron productos válidos en el CSV de Google Sheets.");
-            }
-
-            // Ordenar por el campo "orden" si está definido
-            listado.sort((a, b) => {
+            apiProducts.sort((a, b) => {
+                const grupoA = esDecantItem(a) ? 1 : 0;
+                const grupoB = esDecantItem(b) ? 1 : 0;
+                if (grupoA !== grupoB) return grupoA - grupoB;
                 const ordenA = a.orden !== null && a.orden !== undefined ? a.orden : 9999;
                 const ordenB = b.orden !== null && b.orden !== undefined ? b.orden : 9999;
                 return ordenA - ordenB;
             });
 
-            console.log(`[ProductosService] Éxito: ${listado.length} productos válidos cargados desde Google Sheets (${filasTotales} recibidas, ${filasDescartadas} descartadas).`);
             return {
-                productos: listado,
-                origen: "google-sheets"
+                productos: apiProducts,
+                origen: "dunes-control-api"
             };
-
-        } catch (error) {
-            return await cargarDesdeRespaldo(error);
+        } catch (apiError) {
+            if (timeoutId) clearTimeout(timeoutId);
+            console.error('[ProductosService] Error al consultar DUNES CONTROL API:', apiError.message || apiError);
+            throw apiError;
         }
     }
 
     async function cargarProductos() {
-        const currentUrl = typeof CONFIG !== 'undefined' ? CONFIG.GOOGLE_SHEETS_CSV_URL : null;
-        if (_lastLoadedUrl !== currentUrl) {
+        const apiBase = obtenerApiBaseUrl();
+        const currentCacheKey = `${apiBase}`;
+        if (_lastLoadedCacheKey !== currentCacheKey) {
             _cacheRespuestaProductos = null;
             _promesaCargaProductosEnProgreso = null;
         }
@@ -462,7 +459,7 @@ const ProductosService = (function() {
             try {
                 const resultado = await _ejecutarCargaProductosInterna();
                 _cacheRespuestaProductos = resultado;
-                _lastLoadedUrl = currentUrl;
+                _lastLoadedCacheKey = currentCacheKey;
                 return resultado;
             } finally {
                 _promesaCargaProductosEnProgreso = null;

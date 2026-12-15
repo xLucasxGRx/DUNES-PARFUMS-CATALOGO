@@ -94,6 +94,10 @@ const CuponesService = (function () {
     }
 
     function normalizarLista(val) {
+        if (Array.isArray(val)) {
+            const items = val.map(s => normalizarTexto(s)).filter(Boolean);
+            return [...new Set(items)];
+        }
         const str = limpiarValor(val);
         if (!str) return [];
         const items = str.split('|').map(s => normalizarTexto(s)).filter(Boolean);
@@ -210,8 +214,68 @@ const CuponesService = (function () {
         return cupones;
     }
 
+    function normalizarCuponCrudo(raw, codigosProcesados) {
+        if (!raw || typeof raw !== 'object') return null;
+
+        const codigo = limpiarValor(raw.codigo).toUpperCase();
+        if (!codigo) return null;
+
+        if (codigosProcesados && codigosProcesados.has(codigo)) {
+            return null;
+        }
+
+        const tipo = limpiarValor(raw.tipo).toLowerCase();
+        if (tipo !== 'porcentaje' && tipo !== 'monto_fijo') {
+            return null;
+        }
+
+        const valor = normalizarNumero(raw.valor, null);
+        if (valor === null || valor <= 0) {
+            return null;
+        }
+
+        if (tipo === 'porcentaje' && valor > 100) {
+            return null;
+        }
+
+        const alcance = limpiarValor(raw.alcance).toLowerCase();
+        if (alcance !== 'todos' && alcance !== 'categorias' && alcance !== 'productos') {
+            return null;
+        }
+
+        const montoMinimo = normalizarNumero(raw.monto_minimo ?? raw.montoMinimo, 0);
+        const descuentoMaximo = normalizarNumero(raw.descuento_maximo ?? raw.descuentoMaximo, null);
+        const fechaInicio = normalizarFecha(raw.fecha_inicio ?? raw.fechaInicio);
+        const fechaVencimiento = normalizarFecha(raw.fecha_vencimiento ?? raw.fechaVencimiento);
+        const activo = normalizarBooleano(raw.activo);
+        const categoriasPermitidas = normalizarListaPipe(raw.categorias_permitidas ?? raw.categoriasPermitidas);
+        const productosPermitidos = normalizarListaPipe(raw.productos_permitidos ?? raw.productosPermitidos);
+        const descripcion = limpiarValor(raw.descripcion);
+        const orden = normalizarNumero(raw.orden, 999);
+
+        if (codigosProcesados) {
+            codigosProcesados.add(codigo);
+        }
+
+        return {
+            codigo,
+            tipo,
+            valor,
+            montoMinimo: montoMinimo < 0 ? 0 : montoMinimo,
+            descuentoMaximo: (descuentoMaximo !== null && descuentoMaximo > 0) ? descuentoMaximo : null,
+            fechaInicio,
+            fechaVencimiento,
+            activo,
+            alcance,
+            categoriasPermitidas,
+            productosPermitidos,
+            descripcion,
+            orden: Math.round(orden)
+        };
+    }
+
     /**
-     * Consulta la hoja de Google Sheets y retorna la lista normalizada de cupones
+     * Consulta la API de DUNES CONTROL (prioritaria) o Google Sheets (respaldo) y retorna la lista normalizada de cupones
      */
     async function cargarCupones() {
         if (cuponesCache !== null) {
@@ -223,38 +287,50 @@ const CuponesService = (function () {
         }
 
         promesaCarga = (async () => {
-            const urlConfig = (typeof CONFIG_CUPONES !== 'undefined' && CONFIG_CUPONES.sheetsCsvUrl)
-                ? CONFIG_CUPONES.sheetsCsvUrl
-                : ((typeof CONFIG !== 'undefined' && CONFIG.GOOGLE_SHEETS_CUPONES_CSV_URL)
-                    ? CONFIG.GOOGLE_SHEETS_CUPONES_CSV_URL
-                    : "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=716279816&single=true&output=csv");
-
-            const timeoutMs = (typeof CONFIG_CUPONES !== 'undefined' && CONFIG_CUPONES.timeoutMs)
-                ? CONFIG_CUPONES.timeoutMs
-                : 8000;
-
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), timeoutMs);
-
             try {
-                const resp = await fetch(urlConfig, {
-                    signal: controller.signal,
-                    cache: 'no-cache'
-                });
-                clearTimeout(timer);
+                const rawApiBase = (typeof CONFIG !== 'undefined' && CONFIG.DUNES_CATALOG_API_BASE_URL)
+                    ? String(CONFIG.DUNES_CATALOG_API_BASE_URL)
+                    : ((typeof window !== 'undefined' && window.CONFIG && window.CONFIG.DUNES_CATALOG_API_BASE_URL)
+                        ? String(window.CONFIG.DUNES_CATALOG_API_BASE_URL)
+                        : ((typeof window !== 'undefined' && window.DUNES_CATALOG_API_BASE_URL) ? String(window.DUNES_CATALOG_API_BASE_URL) : ''));
+                const apiBase = rawApiBase.trim().replace(/\/+$/, '');
+                const timeoutMs = (typeof CONFIG_CUPONES !== 'undefined' && CONFIG_CUPONES.timeoutMs)
+                    ? CONFIG_CUPONES.timeoutMs
+                    : 8000;
 
-                if (!resp.ok) {
-                    throw new Error(`Respuesta HTTP con error: ${resp.status} ${resp.statusText}`);
+                if (!apiBase) {
+                    cuponesCache = [];
+                    return [];
                 }
 
-                const csvText = await resp.text();
-                cuponesCache = procesarCSVCupones(csvText);
-                return cuponesCache;
-            } catch (err) {
-                clearTimeout(timer);
-                console.error('[CuponesService] Fallo al consultar cupones desde Google Sheets:', err.message || err);
-                cuponesCache = [];
-                return [];
+                const apiController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const apiTimer = apiController ? setTimeout(() => apiController.abort(), timeoutMs) : null;
+                try {
+                    const apiResp = await fetch(`${apiBase}/coupons`, {
+                        cache: 'no-store',
+                        headers: { Accept: 'application/json' },
+                        signal: apiController ? apiController.signal : undefined
+                    });
+                    if (apiTimer) clearTimeout(apiTimer);
+                    if (!apiResp.ok) throw new Error(`HTTP ${apiResp.status}`);
+                    const payload = await apiResp.json();
+                    if (!payload || !Array.isArray(payload.data)) throw new Error('Contrato de cupones inválido');
+
+                    const codigosVistos = new Set();
+                    const cuponesApi = [];
+                    for (const row of payload.data) {
+                        const normalizado = normalizarCuponCrudo(row, codigosVistos);
+                        if (normalizado) cuponesApi.push(normalizado);
+                    }
+                    cuponesApi.sort((a, b) => a.orden - b.orden);
+                    cuponesCache = cuponesApi;
+                    return cuponesCache;
+                } catch (apiError) {
+                    if (apiTimer) clearTimeout(apiTimer);
+                    console.warn('[CuponesService] API DUNES CONTROL no disponible:', apiError.message || apiError);
+                    cuponesCache = [];
+                    return [];
+                }
             } finally {
                 promesaCarga = null;
             }
@@ -300,4 +376,9 @@ const CuponesService = (function () {
     };
 })();
 
-window.cuponesService = CuponesService;
+if (typeof window !== 'undefined') {
+    window.cuponesService = CuponesService;
+}
+if (typeof global !== 'undefined') {
+    global.cuponesService = CuponesService;
+}

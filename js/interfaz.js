@@ -455,10 +455,12 @@ async function cargarProductosDestacadosHome() {
         // Precios
         const tieneOferta = !esDecant && prod.oferta === true && (typeof prod.precio_oferta === 'number' || typeof prod.precioOferta === 'number');
         const precioOfertaVal = tieneOferta ? (prod.precio_oferta ?? prod.precioOferta) : null;
+        const precioRefRaw = prod.precio_referencia ?? prod.precioReferencia;
+        const precioRefVal = (!esDecant && typeof precioRefRaw === 'number' && precioRefRaw > (prod.precio || 0)) ? precioRefRaw : null;
         const precioActual = esDecant ? 'Desde S/ 15.00' : formatearMoneda(tieneOferta ? precioOfertaVal : prod.precio);
         const precioAnteriorHtml = (tieneOferta && typeof prod.precio === 'number')
             ? `<span class="price-old">${formatearMoneda(prod.precio)}</span>`
-            : '';
+            : (precioRefVal !== null ? `<span class="price-old">${formatearMoneda(precioRefVal)}</span>` : '');
 
         // Formatear presentación
         const presentacionFormateada = esDecant ? prod.presentacion : `Sellado / ${prod.presentacion}`;
@@ -758,7 +760,9 @@ async function cargarDetalleProducto() {
             return;
         }
 
-        const prod = productos.find(item => item && String(item.id).trim() === idSolicitado);
+        const prod = (window.productosModulo && typeof window.productosModulo.buscarProductoPorId === 'function')
+            ? window.productosModulo.buscarProductoPorId(productos, idSolicitado)
+            : productos.find(item => item && String(item.id).trim() === idSolicitado);
 
         if (!prod) {
             configurarSeoProductoNoEncontrado();
@@ -1673,10 +1677,12 @@ function renderizarDetalleSellado(container, prod) {
 
     const tieneOferta = prod.oferta === true && (typeof prod.precio_oferta === 'number' || typeof prod.precioOferta === 'number');
     const precioOfertaVal = tieneOferta ? (prod.precio_oferta ?? prod.precioOferta) : null;
+    const precioRefRaw = prod.precio_referencia ?? prod.precioReferencia;
+    const precioRefVal = (typeof precioRefRaw === 'number' && precioRefRaw > (prod.precio || 0)) ? precioRefRaw : null;
     const precioActual = tieneOferta ? precioOfertaVal : prod.precio;
     const precioAnteriorHtml = (tieneOferta && typeof prod.precio === 'number')
         ? `<span class="price-old">${formatearMoneda(prod.precio)}</span>`
-        : '';
+        : (precioRefVal !== null ? `<span class="price-old">${formatearMoneda(precioRefVal)}</span>` : '');
 
     let pickerAndActionsHtml = '';
     if (prod.disponible && prod.stock > 0) {
@@ -4451,12 +4457,14 @@ function renderProductosRelacionados(productoActual, productosRelacionados) {
 
         const tieneOferta = !esDecant && prod.oferta === true && (typeof prod.precio_oferta === 'number' || typeof prod.precioOferta === 'number');
         const precioOfertaVal = tieneOferta ? (prod.precio_oferta ?? prod.precioOferta) : null;
+        const precioRefRaw = prod.precio_referencia ?? prod.precioReferencia;
+        const precioRefVal = (!esDecant && typeof precioRefRaw === 'number' && precioRefRaw > (prod.precio || 0)) ? precioRefRaw : null;
         const precioActual = esDecant
             ? `Desde S/ ${precioMinDecant.toFixed(2)}`
             : 'S/ ' + (tieneOferta ? precioOfertaVal : (prod.precio || 0)).toFixed(2);
         const precioAnteriorHtml = (tieneOferta && typeof prod.precio === 'number')
             ? `<span class="price-old">S/ ${prod.precio.toFixed(2)}</span>`
-            : '';
+            : (precioRefVal !== null ? `<span class="price-old">S/ ${precioRefVal.toFixed(2)}</span>` : '');
 
         const presentacionFormateada = esDecant ? prod.presentacion : `Sellado · ${prod.presentacion || '100 ml'}`;
 

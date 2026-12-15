@@ -4,19 +4,37 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const { CSV_SAMPLE_VALID } = require('./fixtures/cupones-fixtures.js');
+const { FIXTURE_CUPONES } = require('./fixtures/cupones-fixtures.js');
+
+const API_CUPONES_PAYLOAD = {
+    data: FIXTURE_CUPONES.filter(c => ['TIODUNES', 'DUNES10', 'SOLOARABE', 'SOLOESPECIAL', 'INACTIVO', 'VENCIDO'].includes(c.codigo)).map(c => ({
+        codigo: c.codigo,
+        tipo: c.tipo,
+        valor: c.valor,
+        monto_minimo: c.montoMinimo,
+        descuento_maximo: c.descuentoMaximo ?? null,
+        fecha_inicio: c.fechaInicio,
+        fecha_vencimiento: c.fechaVencimiento,
+        activo: c.activo,
+        alcance: c.alcance,
+        categorias_permitidas: (c.categoriasPermitidas || []).join('|'),
+        productos_permitidos: (c.productosPermitidos || []).join('|'),
+        descripcion: c.descripcion || '',
+        orden: c.orden
+    }))
+};
 
 // Configurar entorno global simulado
 globalThis.window = globalThis;
 eval(fs.readFileSync('js/config.js', 'utf8'));
 eval(fs.readFileSync('js/cupones-service.js', 'utf8'));
 
-test('CuponesService - Carga y parseo correcto de CSV válido', async () => {
+test('CuponesService - Carga y normalización correcta desde DUNES CONTROL API', async () => {
     window.cuponesService.limpiarCache();
 
     globalThis.fetch = async () => ({
         ok: true,
-        text: async () => CSV_SAMPLE_VALID
+        json: async () => API_CUPONES_PAYLOAD
     });
 
     const cupones = await window.cuponesService.cargarCupones();
@@ -38,7 +56,7 @@ test('CuponesService - Normalización de booleanos y listas separadas por pipe |
 
     globalThis.fetch = async () => ({
         ok: true,
-        text: async () => CSV_SAMPLE_VALID
+        json: async () => API_CUPONES_PAYLOAD
     });
 
     const cupones = await window.cuponesService.cargarCupones();
@@ -56,7 +74,7 @@ test('CuponesService - Búsqueda de cupón por código case-insensitive', async 
 
     globalThis.fetch = async () => ({
         ok: true,
-        text: async () => CSV_SAMPLE_VALID
+        json: async () => API_CUPONES_PAYLOAD
     });
 
     const cupon1 = await window.cuponesService.buscarCuponPorCodigo('tiodunes');
@@ -101,7 +119,7 @@ test('CuponesService - Caché en memoria y recarga forzada por limpiarCache()', 
 
     globalThis.fetch = async () => {
         llamadasFetch++;
-        return { ok: true, text: async () => CSV_SAMPLE_VALID };
+        return { ok: true, json: async () => API_CUPONES_PAYLOAD };
     };
 
     await window.cuponesService.cargarCupones();

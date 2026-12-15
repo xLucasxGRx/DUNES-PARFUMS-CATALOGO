@@ -1,35 +1,36 @@
 const CONFIG = {
-  GOOGLE_SHEETS_CSV_URL:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=0&single=true&output=csv",
-  GOOGLE_SHEETS_CUPONES_CSV_URL:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=716279816&single=true&output=csv",
-  GOOGLE_SHEETS_ANUNCIOS_CSV_URL:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=82988812&single=true&output=csv",
-  GOOGLE_SHEETS_PREVENTA_CSV_URL:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=1833078058&single=true&output=csv",
-  GOOGLE_SHEETS_CONFIG_PREVENTA_CSV_URL:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=297886514&single=true&output=csv",
-  PRODUCTOS_RESPALDO_URL: "data/productos.json",
-  PREVENTA_RESPALDO_URL: "data/preventa.json",
+  // Fuente única oficial de datos comerciales: DUNES CONTROL API v1
+  DUNES_CATALOG_API_BASE_URL: (() => {
+    const base = (typeof window !== 'undefined' && window.DUNES_CATALOG_API_BASE_URL)
+      ? String(window.DUNES_CATALOG_API_BASE_URL).trim()
+      : 'https://dunesparfums.duckdns.org/api/v1/catalog';
+    return base.replace(/\/+$/, '');
+  })(),
+  API_SOURCE: 'dunes-control-api',
+  ALLOW_LEGACY_FALLBACK: false,
 };
 
 const CONFIG_CUPONES = {
-  sheetsCsvUrl: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=716279816&single=true&output=csv",
   timeoutMs: 8000,
-  source: "google-sheets"
+  source: 'dunes-control-api'
 };
 
 const CONFIG_ANUNCIOS = {
-  sheetsCsvUrl: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=82988812&single=true&output=csv",
   timeoutMs: 8000,
-  rotationIntervalMs: 4000
+  rotationIntervalMs: 4000,
+  source: 'dunes-control-api'
 };
 
 const CONFIG_PREVENTA = {
-  sheetsCsvUrl: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=1833078058&single=true&output=csv",
-  configSheetsCsvUrl: "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ2cmX_zYElRDJ5C_Ou5mtSQ-5C74Fj9Cp7ke5KP1QQoc33SK2Bpi6qvikEQjMRixErJK2Z7bMSLCCC/pub?gid=297886514&single=true&output=csv",
   respaldoJsonUrl: null,
   permitirFallback: false,
   timeoutMs: 8000,
-  source: "google-sheets"
+  source: 'dunes-control-api'
 };
+
+if (typeof window !== 'undefined') {
+  window.CONFIG = CONFIG;
+  window.CONFIG_CUPONES = CONFIG_CUPONES;
+  window.CONFIG_ANUNCIOS = CONFIG_ANUNCIOS;
+  window.CONFIG_PREVENTA = CONFIG_PREVENTA;
+}
